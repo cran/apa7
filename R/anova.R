@@ -1,13 +1,15 @@
+# ANOVA tables of linear models ----
+
 #' Format ANOVA tables in APA style
 #'
 #' Makes an analysis of variance source table with sums of squares, degrees of freedom, mean squares, *F* tests, *p*-values, and effect sizes. Values come from [parameters::model_parameters()], and effect sizes come from the `effectsize` package (e.g., [effectsize::eta_squared()]).
 #'
-#' @param fit an `aov` or `lm` model, a repeated-measures `aov` model with an `Error()` term (class `aovlist`), an `afex` model (class `afex_aov`), or an ANOVA table from [stats::anova()] or `car::Anova()`.
+#' @param fit an `aov` or `lm` model, a repeated-measures `aov` model with an `Error()` term (class `aovlist`), an `afex` model (class `afex_aov`), a linear mixed model from `lme4::lmer()` or `lmerTest::lmer()`, a multivariate model from [stats::manova()] or from [stats::lm()] with several outcomes (class `mlm`), or an ANOVA table from [stats::anova()], `car::Anova()`, or lmerTest's `anova()`.
 #' @param anova_parameters columns to display. `"Effect_Size"` stands for whichever effect size `effect_size`, `partial`, and `generalized` select, and `"CI"` adds its confidence interval as \[*LL*, *UL*\]. Columns not in the ANOVA table are silently dropped.
 #' @param effect_size effect size to display: `"eta"` (\eqn{\eta^2}{eta^2}, default), `"omega"` (\eqn{\omega^2}{omega^2}), or `"epsilon"` (\eqn{\epsilon^2}{epsilon^2}). If `NULL`, no effect size is computed.
 #' @param partial if `TRUE` (default), partial effect sizes (e.g., \eqn{\eta^2_p}{eta^2_p}) are displayed. For one-way designs, partial and non-partial effect sizes are the same.
 #' @param generalized if `TRUE`, generalized \eqn{\eta^2}{eta^2} (\eqn{\eta^2_G}{eta^2_G}) is displayed instead, which is comparable across between- and within-subjects designs. Only for `effect_size = "eta"`.
-#' @param type type of sums of squares for `aov` and `lm` models: `1` (sequential, default, as in [stats::anova()]), `2`, or `3`. Types 2 and 3 are computed with `car::Anova()`. Type 3 tests are interpretable only when factors have sum-to-zero contrasts (e.g., `contr.sum`) and covariates are centered. Ignored for ANOVA tables, which already have a type.
+#' @param type type of sums of squares for `aov` and `lm` models: `1` (sequential, default, as in [stats::anova()]), `2`, or `3`. Types 2 and 3 are computed with `car::Anova()`. Type 3 tests are interpretable only when factors have sum-to-zero contrasts (e.g., `contr.sum`) and covariates are centered. For linear mixed models, the type of hypothesis tests: `3` (default, as in lmerTest), `2`, or `1`. Ignored for ANOVA tables, which already have a type.
 #' @param ci confidence level for the effect size interval, shown if `anova_parameters` includes `"CI"`. Intervals are two-sided, so a 90% interval excludes 0 when the *F* test is significant at \eqn{\alpha}{alpha} = .05, and its lower bound is 0 otherwise. Intervals are not shown for generalized \eqn{\eta^2}{eta^2}, because those computed by `effectsize` can exclude the point estimate.
 #' @param residual_label label for residual (error) rows
 #' @param starred columns to star with significant *p*-values (e.g., `"F"`)
@@ -20,6 +22,26 @@
 #'
 #' Model comparisons (e.g., `anova(m1, m2)`) are not ANOVA source tables. Use [apa_performance_comparison()] for them.
 #'
+#' @references
+#' Greenhouse, S. W., & Geisser, S. (1959). On methods in the analysis of
+#' profile data. *Psychometrika, 24*(2), 95--112. \doi{10.1007/BF02289823}
+#'
+#' Huynh, H., & Feldt, L. S. (1976). Estimation of the Box correction for
+#' degrees of freedom from sample data in randomized block and split-plot
+#' designs. *Journal of Educational Statistics, 1*(1), 69--82.
+#' \doi{10.3102/10769986001001069}
+#'
+#' Kenward, M. G., & Roger, J. H. (1997). Small sample inference for fixed
+#' effects from restricted maximum likelihood. *Biometrics, 53*(3), 983--997.
+#' \doi{10.2307/2533558}
+#'
+#' Olejnik, S., & Algina, J. (2003). Generalized eta and omega squared
+#' statistics: Measures of effect size for some common research designs.
+#' *Psychological Methods, 8*(4), 434--447. \doi{10.1037/1082-989X.8.4.434}
+#'
+#' Satterthwaite, F. E. (1946). An approximate distribution of estimates
+#' of variance components. *Biometrics Bulletin, 2*(6), 110--114.
+#' \doi{10.2307/3002019}
 #' @return `apa7_tbl` (tibble)
 #' @export
 #'
@@ -95,22 +117,16 @@ apa_anova.lm <- function(
   ...
 ) {
   if (inherits(fit, "glm")) {
-    stop(
-      "apa_anova() makes tables of F tests for linear models. ",
-      "For generalized linear models, use apa_parameters() or apa_performance_comparison()."
-    )
+    cli::cli_abort(c(
+      "{.fn apa_anova} makes tables of {.emph F} tests for linear models.",
+      i = "For generalized linear models, use {.fn apa_parameters} or {.fn apa_performance_comparison}."
+    ))
   }
-  if (inherits(fit, "mlm")) {
-    stop("apa_anova() does not support multivariate linear models.")
-  }
-
   type <- anova_ss_type(type)
   if (type == 1) {
     tab <- if (inherits(fit, "aov")) fit else stats::anova(fit)
   } else {
-    if (!requireNamespace("car", quietly = TRUE)) {
-      stop("Type 2 and 3 sums of squares require the car package. Install it with install.packages(\"car\").") # nocov
-    }
+    rlang::check_installed("car", reason = "for Type 2 and 3 sums of squares.")
     tab <- car::Anova(fit, type = type)
   }
 
@@ -155,10 +171,10 @@ apa_anova.aovlist <- function(
   ...
 ) {
   if (anova_ss_type(type) != 1) {
-    stop(
-      "Repeated-measures aov models use sequential (Type 1) sums of squares. ",
-      "For Type 2 or 3 tests, fit the model with afex::aov_car() or car::Anova()."
-    )
+    cli::cli_abort(c(
+      "Repeated-measures {.cls aov} models use sequential (Type 1) sums of squares.",
+      i = "For Type 2 or 3 tests, fit the model with {.fn afex::aov_car} or {.fn car::Anova}."
+    ))
   }
   apa_anova_table(
     fit,
@@ -201,19 +217,40 @@ apa_anova.anova <- function(
   ...
 ) {
   if ("RSS" %in% colnames(fit)) {
-    stop(
-      "This looks like a model comparison (e.g., anova(m1, m2)). ",
-      "Use apa_performance_comparison() for model comparisons."
-    )
+    cli::cli_abort(c(
+      "This looks like a model comparison (e.g., {.code anova(m1, m2)}).",
+      i = "Use {.fn apa_performance_comparison} for model comparisons."
+    ))
   }
   if (!any(grepl("^F", colnames(fit)))) {
-    stop(
-      "apa_anova() makes tables of F tests, but this ANOVA table has none ",
-      "(e.g., a deviance table from a generalized linear model)."
+    cli::cli_abort(
+      "{.fn apa_anova} makes tables of {.emph F} tests, but this ANOVA table has none (e.g., a deviance table from a generalized linear model)."
     )
   }
   if (!is.null(type)) {
-    warning("`type` is ignored for ANOVA tables, which already have a type of sums of squares.")
+    cli::cli_warn("{.arg type} is ignored for ANOVA tables, which already have a type of sums of squares.")
+  }
+  # lmerTest tables of linear mixed models
+  if (all(c("NumDF", "DenDF") %in% colnames(fit))) {
+    if (missing(anova_parameters)) {
+      anova_parameters <- mixed_anova_parameters
+    }
+    if (missing(effect_size)) {
+      effect_size <- NULL
+    }
+    return(apa_anova_mixed(
+      fit,
+      anova_parameters = anova_parameters,
+      effect_size = effect_size,
+      partial = partial,
+      generalized = generalized,
+      ci = ci,
+      starred = starred,
+      bolded = bolded,
+      column_formats = column_formats,
+      ss_type = anova_heading_type(fit),
+      df_method = mixed_df_method(fit)
+    ))
   }
   apa_anova_table(
     fit,
@@ -230,6 +267,8 @@ apa_anova.anova <- function(
     ...
   )
 }
+
+# ANOVA tables of afex models ----
 
 #' @details
 #' For `afex` models (`afex::aov_car()`, `afex::aov_ez()`, `afex::aov_4()`), each effect has its own error term, so the table shows each effect's degrees of freedom (*df*~effect~, *df*~error~), mean squared error (*MSE*), *F*, *p*, and effect size, as in `afex`'s own `nice()` tables. Degrees of freedom and *p*-values reflect the sphericity correction set in `afex` (Greenhouse-Geisser by default), and generalized \eqn{\eta^2}{eta^2} is the default effect size, as in `afex`.
@@ -270,7 +309,10 @@ apa_anova.afex_aov <- function(
   Parameter <- NULL
 
   if (!is.null(type)) {
-    warning("`type` is ignored for afex models. Set it when fitting the model (e.g., afex::aov_car(type = 2)).")
+    cli::cli_warn(c(
+      "{.arg type} is ignored for afex models.",
+      i = "Set it when fitting the model (e.g., {.code afex::aov_car(type = 2)})."
+    ))
   }
   if (is.null(column_formats)) {
     column_formats <- the$column_formats
@@ -402,21 +444,231 @@ afex_corrected_factors <- function(fit, formatter) {
   formatter(factors)
 }
 
+# ANOVA tables of linear mixed models ----
+
+#' @details
+#' For linear mixed models fit with `lme4::lmer()` or `lmerTest::lmer()`, *F* tests of the fixed effects come from the lmerTest package, which approximates the denominator degrees of freedom with Kenward-Roger's method (default, as in [apa_parameters()], which requires the pbkrtest package) or Satterthwaite's method (`ddf = "Satterthwaite"`). Tests are Type III by default, as in lmerTest, whose Type III tests do not depend on how factors are coded. The table shows each effect's degrees of freedom (*df*~effect~, *df*~error~), *F*, and *p*. Sums of squares and effect sizes have no agreed-upon definition in mixed models, so they are not shown by default. With `effect_size = "eta"` (or `"omega"` or `"epsilon"`), partial effect sizes are computed from *F* and its degrees of freedom (e.g., [effectsize::F_to_eta2()]), which only approximates them. ANOVA tables made by lmerTest's `anova()` are displayed the same way. Generalized linear mixed models (`lme4::glmer()`) have no *F* tests; use [apa_parameters()] for them.
+#' @param ddf for linear mixed models, method of approximating the denominator degrees of freedom: `"Kenward-Roger"` (default) or `"Satterthwaite"`
+#' @export
+#' @rdname apa_anova
+#' @examples
+#' if (requireNamespace("lme4", quietly = TRUE) &&
+#'   requireNamespace("lmerTest", quietly = TRUE) &&
+#'   requireNamespace("pbkrtest", quietly = TRUE)) {
+#'   fit_lmer <- lme4::lmer(
+#'     Reaction ~ Days + (Days | Subject),
+#'     data = lme4::sleepstudy
+#'   )
+#'   apa_anova(fit_lmer)
+#' }
+apa_anova.merMod <- function(
+  fit,
+  anova_parameters = mixed_anova_parameters,
+  effect_size = NULL,
+  partial = TRUE,
+  generalized = FALSE,
+  type = NULL,
+  ci = 0.95,
+  residual_label = "Error",
+  starred = NA,
+  bolded = NA,
+  column_formats = NULL,
+  ddf = c("Kenward-Roger", "Satterthwaite"),
+  ...
+) {
+  if (inherits(fit, "glmerMod")) {
+    cli::cli_abort(c(
+      "{.fn apa_anova} makes tables of {.emph F} tests for linear mixed models.",
+      i = "For generalized linear mixed models, use {.fn apa_parameters}."
+    ))
+  }
+  rlang::check_installed("lmerTest", reason = "for F tests of mixed models.")
+  ddf <- match.arg(ddf)
+  if (ddf == "Kenward-Roger") {
+    rlang::check_installed(
+      "pbkrtest",
+      reason = "for Kenward-Roger degrees of freedom (or use `ddf = \"Satterthwaite\"`)."
+    )
+  }
+  type <- if (is.null(type)) 3L else anova_ss_type(type)
+  if (!inherits(fit, "lmerModLmerTest")) {
+    fit <- lmerTest::as_lmerModLmerTest(fit)
+  }
+  tab <- stats::anova(fit, type = type, ddf = ddf)
+
+  apa_anova_mixed(
+    tab,
+    anova_parameters = anova_parameters,
+    effect_size = effect_size,
+    partial = partial,
+    generalized = generalized,
+    ci = ci,
+    starred = starred,
+    bolded = bolded,
+    column_formats = column_formats,
+    ss_type = type,
+    df_method = mixed_df_method(tab)
+  )
+}
+
+#' Columns of mixed-model ANOVA tables
+#' @keywords internal
+#' @noRd
+mixed_anova_parameters <- c(
+  "Parameter",
+  "df",
+  "df_error",
+  "F",
+  "p",
+  "Effect_Size"
+)
+
+#' Denominator df method named in the heading of an lmerTest ANOVA table
+#' @keywords internal
+#' @noRd
+mixed_df_method <- function(tab) {
+  heading <- paste(attr(tab, "heading", exact = TRUE), collapse = " ")
+  if (grepl("Kenward", heading, fixed = TRUE)) {
+    return("kenward")
+  }
+  if (grepl("Satterthwaite", heading, fixed = TRUE)) {
+    return("satterthwaite")
+  }
+  NA_character_
+}
+
+#' ANOVA table of a linear mixed model from an lmerTest ANOVA table
+#' @keywords internal
+#' @noRd
+apa_anova_mixed <- function(
+  tab,
+  anova_parameters,
+  effect_size,
+  partial,
+  generalized,
+  ci,
+  starred,
+  bolded,
+  column_formats,
+  ss_type = NA,
+  df_method = NA
+) {
+  if (is.null(column_formats)) {
+    column_formats <- the$column_formats
+  }
+  names(anova_parameters) <- NULL
+
+  if (!is.null(effect_size)) {
+    effect_size <- match.arg(effect_size, c("eta", "omega", "epsilon"))
+    if (isTRUE(generalized)) {
+      cli::cli_abort("Generalized effect sizes are not available for mixed models.")
+    }
+    if (!isTRUE(partial)) {
+      cli::cli_abort("Only partial effect sizes are available for mixed models.")
+    }
+  }
+  column_formats <- es_ci_format(column_formats)
+  show_ci <- "CI" %in% anova_parameters && !is.null(effect_size)
+
+  d <- tibble::tibble(
+    Parameter = rownames(tab),
+    Sum_Squares = tab[["Sum Sq"]],
+    Mean_Square = tab[["Mean Sq"]],
+    df = tab[["NumDF"]],
+    df_error = tab[["DenDF"]],
+    F = tab[["F value"]],
+    p = tab[["Pr(>F)"]]
+  )
+
+  # Partial effect sizes from F and its degrees of freedom
+  es_col <- NA_character_
+  if (!is.null(effect_size)) {
+    es_fun <- switch(
+      effect_size,
+      eta = effectsize::F_to_eta2,
+      omega = effectsize::F_to_omega2,
+      epsilon = effectsize::F_to_epsilon2
+    )
+    d_es <- es_fun(
+      d$F,
+      d$df,
+      d$df_error,
+      ci = if (show_ci) ci else NULL,
+      alternative = "two.sided"
+    ) |>
+      tibble::as_tibble()
+    es_col <- intersect(colnames(d_es), anova_es_columns)[1]
+    d[[es_col]] <- d_es[[es_col]]
+    if (show_ci && all(c("CI_low", "CI_high") %in% colnames(d_es))) {
+      d$CI_low <- d_es$CI_low
+      d$CI_high <- d_es$CI_high
+      d$CI <- ci
+    }
+  }
+  if (is.na(es_col)) {
+    anova_parameters <- setdiff(anova_parameters, c("Effect_Size", "CI"))
+  } else {
+    anova_parameters[anova_parameters == "Effect_Size"] <- es_col
+    if (!("CI_low" %in% colnames(d))) {
+      anova_parameters <- setdiff(anova_parameters, "CI")
+    }
+  }
+
+  d$Parameter <- gsub(":", " \u00D7 ", d$Parameter, fixed = TRUE)
+
+  # Each effect has its own denominator degrees of freedom
+  if (column_formats$Parameter@header == "Variable") {
+    column_formats$Parameter@header <- "Effect"
+    column_formats$Parameter@latex <- "Effect"
+  }
+  if (!is.null(column_formats$df)) {
+    column_formats$df@header <- "*df*~effect~"
+    column_formats$df@latex <- "$df_{\\text{effect}}$"
+  }
+  if (!is.null(column_formats$df_error)) {
+    column_formats$df_error@header <- "*df*~error~"
+    column_formats$df_error@latex <- "$df_{\\text{error}}$"
+  }
+
+  d_new <- format_apa_parameters(
+    d,
+    predictor_parameters = anova_parameters,
+    starred = starred,
+    bolded = bolded,
+    column_formats = column_formats,
+    t_with_df = FALSE
+  )
+
+  attr(d_new, "apa_note") <- anova_note_record(
+    ss_type = ss_type,
+    abbreviations = attr(d_new, "apa_note", exact = TRUE)$abbreviations,
+    starred = anova_marked(starred, anova_parameters),
+    bolded = anova_marked(bolded, anova_parameters),
+    mixed = TRUE,
+    df_method = df_method,
+    effect_size_header = if (is.na(es_col)) NULL else column_formats[[es_col]]@header
+  )
+
+  as_apa7_tbl(d_new)
+}
+
+# Models without an ANOVA method ----
+
 #' @export
 #' @rdname apa_anova
 apa_anova.default <- function(fit, ...) {
-  stop(
-    "apa_anova() does not support objects of class ",
-    paste0("\"", class(fit), "\"", collapse = ", "),
-    ". Supported objects are aov and lm models, repeated-measures aov models, ",
-    "afex models, and ANOVA tables from stats::anova() or car::Anova()."
-  )
+  cli::cli_abort(c(
+    "{.fn apa_anova} does not support objects of class {.cls {class(fit)}}.",
+    i = "Supported objects are {.cls aov} and {.cls lm} models, repeated-measures {.cls aov} models, afex models, linear mixed models (lme4 and lmerTest), multivariate models ({.cls manova} and {.cls mlm}), and ANOVA tables from {.fn stats::anova}, {.fn car::Anova}, or lmerTest."
+  ))
 }
+
+# Formatting ANOVA tables ----
 
 #' Type of sums of squares as 1, 2, or 3
 #' @keywords internal
 #' @noRd
-anova_ss_type <- function(type) {
+anova_ss_type <- function(type, call = rlang::caller_env()) {
   if (is.null(type)) {
     return(1)
   }
@@ -425,7 +677,7 @@ anova_ss_type <- function(type) {
     type <- ((type - 1) %% 3) + 1
   }
   if (length(type) != 1 || is.na(type) || !(type %in% 1:3)) {
-    stop("`type` must be 1, 2, or 3.")
+    cli::cli_abort("{.arg type} must be 1, 2, or 3.", call = call)
   }
   as.integer(type)
 }
@@ -479,7 +731,8 @@ apa_anova_table <- function(
   bolded,
   column_formats,
   note = list(),
-  ...
+  ...,
+  call = rlang::caller_env()
 ) {
   # Prevent warnings
   Parameter <- Group <- NULL
@@ -494,9 +747,9 @@ apa_anova_table <- function(
     effect_size <- match.arg(effect_size, c("eta", "omega", "epsilon"))
   }
   if (isTRUE(generalized) && !identical(effect_size, "eta")) {
-    stop("Generalized effect sizes are available only for `effect_size = \"eta\"`.")
+    cli::cli_abort("Generalized effect sizes are available only for {.code effect_size = \"eta\"}.", call = call)
   }
-  anova_parameters <- drop_generalized_ci(anova_parameters, generalized)
+  anova_parameters <- drop_generalized_ci(anova_parameters, generalized, call = call)
   column_formats <- es_ci_format(column_formats)
   show_ci <- "CI" %in% anova_parameters && !is.null(effect_size)
 
@@ -519,15 +772,15 @@ apa_anova_table <- function(
 
   # Only F-test source tables are supported
   if ("RSS" %in% colnames(d)) {
-    stop(
-      "This looks like a model comparison (e.g., anova(m1, m2)). ",
-      "Use apa_performance_comparison() for model comparisons."
-    )
+    cli::cli_abort(c(
+      "This looks like a model comparison (e.g., {.code anova(m1, m2)}).",
+      i = "Use {.fn apa_performance_comparison} for model comparisons."
+    ), call = call)
   }
   if (!("F" %in% colnames(d))) {
-    stop(
-      "apa_anova() makes tables of F tests, but this ANOVA table has none ",
-      "(e.g., a deviance table from a generalized linear model)."
+    cli::cli_abort(
+      "{.fn apa_anova} makes tables of {.emph F} tests, but this ANOVA table has none (e.g., a deviance table from a generalized linear model).",
+      call = call
     )
   }
 
@@ -617,6 +870,8 @@ add_stratum_rows <- function(d, labels) {
   out
 }
 
+# Parameter tables of aov models ----
+
 #' @details
 #' For `aov` models (including repeated-measures models with an `Error()` term) and `afex` models, `apa_parameters()` returns the ANOVA table from [apa_anova()]. `predictor_parameters` and `t_with_df` are ignored, and other arguments in `...` (e.g., `effect_size`, `type`) are passed to [apa_anova()]. To display regression coefficients instead, refit the model with [stats::lm()].
 #' @export
@@ -647,6 +902,8 @@ apa_parameters.aovlist <- apa_parameters.aov
 #' @rdname apa_parameters
 apa_parameters.afex_aov <- apa_parameters.aov
 
+# Effect size intervals ----
+
 #' Format effect size intervals like effect sizes: no leading zero, and
 #' decimals kept even when a bound is exactly 0 (e.g., \[.00, .52\])
 #' @keywords internal
@@ -668,13 +925,12 @@ es_ci_format <- function(column_formats) {
 #' estimate, so they are not shown
 #' @keywords internal
 #' @noRd
-drop_generalized_ci <- function(anova_parameters, generalized) {
+drop_generalized_ci <- function(anova_parameters, generalized, call = rlang::caller_env()) {
   if (isTRUE(generalized) && "CI" %in% anova_parameters) {
-    warning(
-      "Confidence intervals are not shown for generalized eta squared, ",
-      "because those computed by effectsize can exclude the point estimate. ",
-      "Use `generalized = FALSE` for intervals of partial eta squared."
-    )
+    cli::cli_warn(c(
+      "Confidence intervals are not shown for generalized eta squared, because those computed by effectsize can exclude the point estimate.",
+      i = "Use {.code generalized = FALSE} for intervals of partial eta squared."
+    ), call = call)
     anova_parameters <- setdiff(anova_parameters, "CI")
   }
   anova_parameters

@@ -1,3 +1,5 @@
+# APA-style documents with apaquarto ----
+
 # nocov start
 # Check for missing packages and offer to install them.
 # The list of packages is printed as a message, and the question itself is
@@ -17,19 +19,12 @@ install_missing_packages <- function(pkgs, ask = TRUE) {
 
   if (ask) {
     if (!interactive()) {
-      stop(
-        "These packages are needed but not installed: ",
-        paste0(need, collapse = ", "),
-        "\nInstall them with:\n",
-        install_call,
-        call. = FALSE
-      )
+      cli::cli_abort(c(
+        "These packages are needed but not installed: {.pkg {need}}.",
+        i = "Install them with {.code {install_call}}."
+      ), call = NULL)
     }
-    message(
-      "These packages are needed but not installed:\n  ",
-      paste0(need, collapse = ", "),
-      "\n"
-    )
+    cli::cli_inform("These packages are needed but not installed: {.pkg {need}}.")
     response <- utils::askYesNo("Install them now?")
   } else {
     response <- TRUE
@@ -38,11 +33,10 @@ install_missing_packages <- function(pkgs, ask = TRUE) {
   if (isTRUE(response)) {
     utils::install.packages(need)
   } else {
-    stop(
-      "Installation cancelled. To install the missing packages, run:\n",
-      install_call,
-      call. = FALSE
-    )
+    cli::cli_abort(c(
+      "Installation cancelled.",
+      i = "To install the missing packages, run {.code {install_call}}."
+    ), call = NULL)
   }
   invisible(need)
 }
@@ -93,13 +87,19 @@ make_apaquarto <- function(launch.browser = TRUE, ask = TRUE) {
   )
 } # nocov end
 
-#' Installs the apaquarto extension.
+#' Install the apaquarto extension
 #'
 #' A wrapper for `quarto::quarto_add_extension`
-#' @param no_prompt Do not prompt to confirm approval to download external extension.
-#' @param quiet Suppress warning and other messages
-#' @param quarto_args Character vector of other quarto CLI arguments to append to the Quarto command executed by this function.
-#' @param ask if `TRUE` (default), ask before installing missing packages. If `FALSE`, install missing packages without asking.
+#' Two separate questions can be asked: whether to install R packages that
+#' apaquarto needs (quarto, ragg, and svglite), controlled by `ask`, and
+#' whether to trust and download the extension from GitHub, a question Quarto
+#' itself asks, controlled by `no_prompt`.
+#'
+#' @param no_prompt if `TRUE`, Quarto installs the extension without asking
+#'   you to confirm the download. If `FALSE` (default), it asks.
+#' @param quiet if `TRUE`, Quarto's messages and warnings are suppressed
+#' @param quarto_args character vector of other Quarto command-line arguments, appended to the `quarto add` command
+#' @param ask if `TRUE` (default), ask before installing missing R packages (quarto, ragg, and svglite). If `FALSE`, install them without asking.
 #'
 #' @returns installs the apaquarto Quarto extension
 #' @export

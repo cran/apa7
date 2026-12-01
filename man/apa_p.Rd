@@ -16,9 +16,9 @@ apa_p(
 \arguments{
 \item{p}{probability}
 
-\item{inline}{If TRUE (default), returns statistic (e.g., p = .04), otherwise just the number (e.g., .04)}
+\item{inline}{if \code{TRUE}, the symbol and relation are included (e.g., \emph{p} = .04 or \emph{p} < .001), for use in running text (one \emph{p}-value at a time). If \code{FALSE} (default), only the number is returned (e.g., .04 or <.001), for use in tables.}
 
-\item{markdown}{By default, outputs text compatible with markdown if TRUE, otherwise prints plain text compatible with latex.}
+\item{markdown}{if \code{TRUE} (default), the output is markdown (e.g., \verb{*p*} in italics). If \code{FALSE}, it is plain text, which can be used in LaTeX.}
 
 \item{min_digits}{minimum number of digits to round to. Default is 2.}
 
@@ -38,7 +38,7 @@ apa_p(.0002)
 # Values between .001 and .01 are rounded to 3 digits
 apa_p(.002)
 # Values between .01 and .995 are rounded to 2 digits
-apa_p(.02)#'
+apa_p(.02)
 apa_p(.22)
 apa_p(.994)
 # Values above .995 are >.99

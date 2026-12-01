@@ -1,13 +1,14 @@
 #' Tables ready for `apa_flextable`
 #'
-#' The tibbles returned by [apa_anova()], [apa_factor_cor()], [apa_loadings()], [apa_parameters()],
-#' [apa_performance()], and [apa_performance_comparison()] have class
+#' The tibbles returned by [apa_anova()], [apa_chisq()], [apa_cor()], [apa_descriptives()], [apa_factor_cor()], [apa_htest()], [apa_loadings()], [apa_means()], [apa_contrasts()], [apa_slopes()], [apa_parameters()],
+#' [apa_performance()], [apa_performance_comparison()], [apa_reliability()], [apa_collinearity()], [apa_n_factors()], [apa_publication_bias()], and [apa_subgroups()] have class
 #' `apa7_tbl`. They are ordinary
 #' tibbles for post-processing with dplyr, but in knitr and Quarto documents
 #' they are rendered as an [apa_flextable()] automatically. In the console they
 #' print as tibbles.
 #'
-#' The `apa7.print` option controls this behavior:
+#' The `apa7.print` option (also set with `apa7_defaults(print = )`)
+#' controls this behavior:
 #'
 #' * `"auto"` (default): flextable in knitr/Quarto, tibble in the console.
 #' * `"flextable"`: flextable everywhere.
@@ -31,6 +32,8 @@
 #'   apa_flextable()
 NULL
 
+# The apa7_tbl class ----
+
 #' @keywords internal
 #' @noRd
 as_apa7_tbl <- function(x) {
@@ -47,6 +50,8 @@ apa7_print_mode <- function() {
   }
   mode
 }
+
+# Printing apa7_tbl tables ----
 
 #' @rdname apa7_tbl
 #' @export

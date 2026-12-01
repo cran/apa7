@@ -4,15 +4,30 @@
 \alias{apa_note}
 \title{Write a table note}
 \usage{
-apa_note(x, collapse = " ")
+apa_note(x, collapse = " ", citations = NULL)
 }
 \arguments{
-\item{x}{a table made by \code{\link[=apa_anova]{apa_anova()}}, \code{\link[=apa_parameters]{apa_parameters()}}, \code{\link[=apa_loadings]{apa_loadings()}}, or \code{\link[=apa_factor_cor]{apa_factor_cor()}}}
+\item{x}{a table made by an apa7 table function: \code{\link[=apa_anova]{apa_anova()}},
+\code{\link[=apa_parameters]{apa_parameters()}}, \code{\link[=apa_performance]{apa_performance()}} (for \code{lavaan} and \code{metafor}
+models), \code{\link[=apa_htest]{apa_htest()}}, \code{\link[=apa_chisq]{apa_chisq()}}, \code{\link[=apa_cor]{apa_cor()}}, \code{\link[=apa_descriptives]{apa_descriptives()}}, \code{\link[=apa_means]{apa_means()}},
+\code{\link[=apa_contrasts]{apa_contrasts()}}, \code{\link[=apa_slopes]{apa_slopes()}}, \code{\link[=apa_loadings]{apa_loadings()}}, \code{\link[=apa_factor_cor]{apa_factor_cor()}},
+\code{\link[=apa_n_factors]{apa_n_factors()}}, \code{\link[=apa_reliability]{apa_reliability()}}, \code{\link[=apa_collinearity]{apa_collinearity()}},
+\code{\link[=apa_publication_bias]{apa_publication_bias()}}, or \code{\link[=apa_subgroups]{apa_subgroups()}}. Call \code{apa_note()} before
+changing the table, because some operations (e.g., \code{\link[dplyr:bind_rows]{dplyr::bind_rows()}})
+drop the information it needs.}
 
 \item{collapse}{string that joins the sentences. Use \code{NULL} to get a character vector with one sentence per element.}
+
+\item{citations}{how articles cited in the note are written: \code{"auto"},
+\code{"keys"} (Pandoc citation keys, e.g., \verb{[@duvalTrimFillSimple2000]}), or
+\code{"text"} (e.g., "(Duval & Tweedie, 2000)"). If \code{NULL} (default), the
+\code{apa7.citations} option is used, which is \code{"auto"} unless set. See
+\code{\link[=apa7_write_bib]{apa7_write_bib()}}.}
 }
 \value{
-character
+character. Comparison signs (e.g., "=" in "\emph{N} = 32") have
+non-breaking spaces (U+00A0) on both sides, so that a statistic is
+never split across lines.
 }
 \description{
 Makes the text of an APA-style table note from what a table function
@@ -41,16 +56,54 @@ rotation are pattern coefficients,
 factors are correlated.
 }
 
+For confirmatory factor analyses fit with \code{lavaan}, the note instead gives
+the sample size and estimator, says that the loadings are standardized, and
+says that blank cells are loadings fixed at 0.
+
+For \code{\link[=apa_descriptives]{apa_descriptives()}} tables, the note says which statistics are
+shown, lists missing values, and names the tests of group differences.
+
+For \code{\link[=apa_means]{apa_means()}}, \code{\link[=apa_contrasts]{apa_contrasts()}}, and \code{\link[=apa_slopes]{apa_slopes()}} tables, the note
+says what the values are, how the other predictors were held constant, on
+which scale the estimates are, which level was subtracted from which, and
+how \emph{p}-values were adjusted for multiple comparisons.
+
+For \code{\link[=apa_collinearity]{apa_collinearity()}} tables, the note names terms with generalized
+\emph{VIF}s, explains the \emph{VIF}s of interaction terms, defines tolerance, and
+says which \emph{VIF}s are bolded.
+
+For \code{\link[=apa_reliability]{apa_reliability()}} tables, the note gives the number of respondents,
+says which items were reverse-scored and how scale scores were computed,
+and defines the statistics.
+
 For \code{\link[=apa_factor_cor]{apa_factor_cor()}} tables, the note says how the factors were
-extracted and rotated.
+extracted and rotated (for \code{lavaan} models, the sample size, the
+estimator, and that the correlations are standardized).
+
+For \code{\link[=apa_htest]{apa_htest()}} tables, the note can say
+\itemize{
+\item which tests were done (e.g., Welch's \emph{t} tests) and what the groups were
+compared with or the variables were correlated with,
+\item that \emph{p}-values are one-sided, if they are,
+\item how Cohen's \emph{d} (or Hedges' \emph{g}) was standardized,
+\item what the effect size and its confidence interval stand for, and
+\item what stars or bold values mean.
+}
 
 For \code{\link[=apa_parameters]{apa_parameters()}} tables of regression models (\code{lm}, \code{glm}, \code{polr},
-\code{clm}, and \code{lme4} models, or a list of models), the note can say
+\code{clm}, \code{multinom}, \code{zeroinfl}, \code{hurdle}, \code{lme4}, \code{glmmTMB}, and \code{nlme} models, or a list of models), the note can say
 \itemize{
 \item which robust standard errors were used (e.g., \code{vcov = "HC3"}),
 \item how the degrees of freedom of mixed-model \emph{t} tests were approximated
 (Kenward-Roger or Satterthwaite),
 \item that ordinal-model thresholds are not tested,
+\item the scale of the zero-inflation and dispersion coefficients of \code{glmmTMB}
+models,
+\item the residual correlation structure and variance function of \code{nlme::lme}
+models,
+\item the reference category of multinomial models (\code{nnet::multinom}),
+\item the count distribution and the meaning of the zero model of zero-inflated and hurdle models (\code{pscl}),
+\item the effect-size measure and model of meta-analyses (\code{metafor::rma}) and, for tables of studies, the test of the pooled estimate, its prediction interval, and the test of heterogeneity,
 \item what the standardized coefficient (\eqn{\beta}{beta}), exponentiated coefficient
 (e.g., \emph{OR}), confidence interval, and model-comparison (e.g.,
 \eqn{\Delta R^2}{Delta R^2}) columns stand for, and
@@ -102,14 +155,10 @@ fit <- aov(mpg ~ cyl * am, data = d)
 tbl <- apa_anova(fit, starred = "F")
 apa_note(tbl)
 
-if (requireNamespace("afex", quietly = TRUE)) {
-  data(obk.long, package = "afex")
-  fit_afex <- afex::aov_ez(
-    "id", "value", obk.long,
-    between = "treatment", within = "phase", fun_aggregate = mean
-  )
-  apa_note(apa_anova(fit_afex))
-}
+# Descriptive statistics with tests of group differences
+d$Transmission <- factor(d$am, labels = c("Automatic", "Manual"))
+apa_descriptives(d, variables = c(mpg, hp), by = Transmission, test = "auto") |>
+  apa_note()
 
 # Factor analysis
 fit_fa <- psych::fa(Harman74.cor$cov, 4, fm = "pa", rotate = "varimax")

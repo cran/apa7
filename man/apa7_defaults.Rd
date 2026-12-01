@@ -7,39 +7,154 @@
 apa7_defaults(
   accuracy = NULL,
   font_family = NULL,
+  font_size = NULL,
+  line_spacing = NULL,
   intercept_text = NULL,
   column_formats = NULL,
   number_formatter = NULL,
   trim_leading_zero = NULL,
   width_aware_padding = NULL,
+  page_width = NULL,
+  landscape_width = NULL,
+  column_width = NULL,
+  table_width = NULL,
+  print = NULL,
+  citations = NULL,
   reset = FALSE
 )
 }
 \arguments{
-\item{accuracy}{numeric (default: .01)}
+\item{accuracy}{rounding accuracy of numbers in tables (default: .01, for
+two decimals). Model tables such as \code{\link[=apa_parameters]{apa_parameters()}} and \code{\link[=apa_anova]{apa_anova()}}
+use it. Descriptive tables such as \code{\link[=apa_descriptives]{apa_descriptives()}}, \code{\link[=apa_cor]{apa_cor()}}, and
+\code{\link[=apa_loadings]{apa_loadings()}} have their own \code{digits} argument instead (\code{digits = 2}
+is the same as \code{accuracy = .01}).}
 
 \item{font_family}{font family}
 
-\item{intercept_text}{what to call the intercept}
+\item{font_size}{font size of tables and their notes, in points (default: 12)}
 
-\item{column_formats}{column formatting functions}
+\item{line_spacing}{spacing between the lines of tables' headers and
+bodies: 2 (default) for double spacing, 1.5, or 1 for single spacing.
+APA style allows any of these in tables. Table notes are always
+single-spaced.}
 
-\item{number_formatter}{default function to format numbers}
+\item{intercept_text}{label of the intercept row in regression tables (default: \code{"Constant"})}
 
-\item{trim_leading_zero}{default function to trim leading zeros from numbers}
+\item{column_formats}{a \code{\link[=column_formats]{column_formats()}} object: the headers, formatters, and note definitions of table columns}
+
+\item{number_formatter}{function that formats numbers that can exceed 1 in absolute value (e.g., coefficients, standard errors, and test statistics). It takes a numeric vector and \code{accuracy} and returns a character vector. By default, \code{\link[=align_chr]{align_chr()}} with the \code{accuracy} setting.}
+
+\item{trim_leading_zero}{function that formats numbers that cannot exceed 1 in absolute value (e.g., correlations, standardized coefficients, and \emph{R}^2^), which APA style writes without a leading zero. By default, \code{\link[=align_chr]{align_chr()}} with \code{trim_leading_zeros = TRUE}. Note that this is a function, unlike the \code{TRUE}/\code{FALSE} \code{trim_leading_zeros} argument of \code{\link[=align_chr]{align_chr()}}.}
 
 \item{width_aware_padding}{if \code{TRUE} (default), \code{\link[=align_chr]{align_chr()}} pads text to equal rendered width in \code{font_family} (when the font is installed). If \code{FALSE}, text is padded with one figure space per missing character.}
+
+\item{page_width}{width of the text area of a portrait page, which tables
+fill with \code{table_width = "page"} (or \code{1}, by default): a number (in
+inches) or the name of a paper size, whose width less APA's 1-inch
+margins on each side is used (e.g., \code{"us-letter"} gives 6.5 inches, the
+default, and \code{"a4"} gives 6.27 inches). If not set, the width comes
+from the paper and margins of the document being rendered, if any (see
+Details). Paper sizes are those of Typst's
+\code{page} function (e.g., \code{"a4"}, \code{"a5"}, \code{"us-letter"}, \code{"us-legal"},
+\code{"jis-b5"}); see \url{https://typst.app/docs/reference/layout/page/#parameters-paper}.}
+
+\item{landscape_width}{width of the text area of a landscape page, in
+inches, which tables fill with \code{table_width = "landscape"}. If \code{NA}
+(default), the height of the paper named by \code{page_width} less 1-inch
+margins (9 inches for \code{"us-letter"} and 9.69 inches for \code{"a4"}). When
+\code{page_width} is a number, the paper is taken to have the proportions of
+letter-size paper.}
+
+\item{column_width}{width of one column of a two-column page, in inches,
+which tables fill with \code{table_width = "column"}. If \code{NA} (default),
+the width of a column in apaquarto's two-column journal mode
+(\code{documentmode: jou}): the paper width less 0.75-inch margins, less a
+gutter of 4\% between the columns, divided by 2 (3.36 inches for
+\code{"us-letter"} and 3.25 inches for \code{"a4"}). When \code{page_width} is a
+number, the paper is taken to be that number plus 1-inch margins.}
+
+\item{table_width}{default width of tables, in any of the forms that the
+\code{table_width} argument of \code{\link[=apa_flextable]{apa_flextable()}} takes: \code{1} (default) for the
+full width of a portrait page, a proportion of it (e.g., \code{.8}),
+\code{"page"}, \code{"landscape"}, \code{"column"}, or a named number (e.g.,
+\code{c(column = 1)}). In a two-column document, \code{table_width = "column"}
+makes tables as wide as a column, and a proportion given to a table
+function is then a proportion of the column. If not set, tables in a
+document in apaquarto's journal mode (\code{documentmode: jou}) are as wide as
+a column.}
+
+\item{print}{how tables made by apa7 functions (see \link{apa7_tbl}) are
+displayed: \code{"auto"} (default) as tables in Quarto and R Markdown
+documents and as tibbles in the console, \code{"flextable"} as tables
+everywhere, or \code{"tibble"} as tibbles everywhere}
+
+\item{citations}{how articles cited in table notes are written: \code{"auto"}
+(default), \code{"keys"}, or \code{"text"}. See \code{\link[=apa7_write_bib]{apa7_write_bib()}}.}
 
 \item{reset}{if \code{TRUE}, reset all defaults (except as specified)}
 }
 \value{
-previous defaults
+the previous values of the settings that were changed (all of
+them with \code{reset = TRUE}), invisibly, as a list that restores them when
+passed back to \code{apa7_defaults()} (e.g., with \code{\link[=do.call]{do.call()}})
 }
 \description{
-Set defaults for apa7 package
+Sets options that apply to all apa7 tables. Settings that are not given
+are left as they are.
+}
+\details{
+Each setting except \code{column_formats}, \code{number_formatter}, and
+\code{trim_leading_zero} is stored as an R option (e.g.,
+\code{apa7_defaults(page_width = "a4")} sets \code{options(apa7.page_width = "a4")}),
+so it can also be set with \code{\link[=options]{options()}}, including in an \code{.Rprofile} file
+that runs at the start of every R session, before apa7 is loaded:\tabular{lll}{
+   Argument \tab Option \tab Default \cr
+   \code{accuracy} \tab \code{apa7.accuracy} \tab \code{.01} \cr
+   \code{font_family} \tab \code{apa7.font_family} \tab \code{"Times New Roman"} \cr
+   \code{font_size} \tab \code{apa7.font_size} \tab \code{12} \cr
+   \code{line_spacing} \tab \code{apa7.line_spacing} \tab \code{2} \cr
+   \code{intercept_text} \tab \code{apa7.intercept_text} \tab \code{"Constant"} \cr
+   \code{width_aware_padding} \tab \code{apa7.width_aware_padding} \tab \code{TRUE} \cr
+   \code{page_width} \tab \code{apa7.page_width} \tab \code{6.5} \cr
+   \code{landscape_width} \tab \code{apa7.landscape_width} \tab \code{NA} (from \code{page_width}) \cr
+   \code{column_width} \tab \code{apa7.column_width} \tab \code{NA} (from \code{page_width}) \cr
+   \code{table_width} \tab \code{apa7.table_width} \tab \code{1} \cr
+   \code{print} \tab \code{apa7.print} \tab \code{"auto"} \cr
+   \code{citations} \tab \code{apa7.citations} \tab \code{"auto"} \cr
+}
+
+
+\code{column_formats}, \code{number_formatter}, and \code{trim_leading_zero} are objects
+that need apa7 to be loaded, so they are set only with \code{apa7_defaults()}
+and last for the R session.
+
+When \code{page_width} and \code{table_width} are not set, a Quarto or R Markdown
+document being rendered supplies them: its \code{papersize} sets the paper, and
+apaquarto's \code{documentmode} sets the margins (0.75 inches on each side in
+journal mode, \code{jou}, and 1.5 inches on the left in thesis mode). In
+journal mode, which sets the text in two columns, tables are as wide as a
+column by default. A setting made with \code{apa7_defaults()} or \code{\link[=options]{options()}}
+overrides the document.
+
+The default column formats follow \code{accuracy}: changing it (with
+\code{apa7_defaults()} or the \code{apa7.accuracy} option) changes the number of
+decimals in tables. Setting \code{column_formats} without \code{accuracy} makes the
+formats' own accuracy the \code{accuracy} setting.
 }
 \examples{
-apa7_defaults(accuracy = .001)
+old <- apa7_defaults(accuracy = .001)
+
+# Tables as wide as the text on A4 paper with 1-inch margins
+apa7_defaults(page_width = "a4")
+
+# A two-column document: tables are as wide as a column unless a table
+# asks for another width (e.g., table_width = "page" in apa_flextable())
+apa7_defaults(table_width = "column")
+
+# Restore the earlier accuracy
+do.call(apa7_defaults, old)
+
 # Reset to package defaults
 apa7_defaults(reset = TRUE)
 }

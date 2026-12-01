@@ -6,74 +6,158 @@
 \usage{
 apa_cor(
   data,
-  note = NULL,
-  p_value = c(0.05, 0.01, 0.001),
+  alpha = c(0.05, 0.01, 0.001),
   digits = 2,
   bold_significant = FALSE,
   star_significant = TRUE,
   significance_note = TRUE,
-  output = c("flextable", "tibble"),
-  font_family = NULL,
-  font_size = 12,
-  text_color = "black",
-  border_color = "black",
-  border_width = 0.5,
-  line_spacing = 2,
-  table_width = 6.5,
   keep_empty_star_columns = TRUE,
   summary_functions = list(M = mean, SD = stats::sd),
   column_formats = NULL,
-  ...
+  method = "pearson",
+  p_adjust = "none",
+  partial = FALSE,
+  ...,
+  output,
+  note,
+  font_family,
+  font_size,
+  text_color,
+  border_color,
+  border_width,
+  line_spacing,
+  table_width,
+  p_value
 )
 }
 \arguments{
-\item{data}{data.frame or tibble with variables to be}
+\item{data}{data.frame or tibble with variables to be correlated, or the
+output of \code{\link[correlation:correlation]{correlation::correlation()}} (see Details)}
 
-\item{note}{Custom note to appear below table. (Overrides automatic note.)}
+\item{alpha}{\emph{p}-value thresholds for significance stars, from largest to
+smallest (default: \code{c(.05, .01, .001)}, for one, two, and three stars).
+With \code{bold_significant = TRUE}, only the first is used.}
 
-\item{p_value}{p-value needed to be flagged as significant}
+\item{digits}{number of decimal places of the correlations (unaffected by
+\code{apa7_defaults(accuracy = )})}
 
-\item{digits}{Number of digits for rounding}
+\item{bold_significant}{if \code{TRUE}, correlations with \emph{p} below the first
+\code{alpha} are bolded instead of starred. If \code{FALSE} (default), they are not.}
 
-\item{bold_significant}{bold significant correlations}
+\item{star_significant}{if \code{TRUE} (default), significant correlations get
+stars (one for each \code{alpha} they are below). Ignored when
+\code{bold_significant = TRUE}. Model tables such as \code{\link[=apa_parameters]{apa_parameters()}} do the
+same with their \code{starred} and \code{bolded} arguments.}
 
-\item{star_significant}{start significant correlations}
+\item{significance_note}{if \code{TRUE} (default), the note explains the stars
+(or the bolding) when any correlation is significant}
 
-\item{significance_note}{If TRUE, place note at bottom of table that significant correlations are bolded.}
-
-\item{output}{output type. Can be "flextable" or "tibble"}
-
-\item{font_family}{font family}
-
-\item{font_size}{font size}
-
-\item{text_color}{text color}
-
-\item{border_color}{border color}
-
-\item{border_width}{border width in pixels}
-
-\item{line_spacing}{spacing between lines}
-
-\item{table_width}{table width (in pixels, 0 for auto)}
-
-\item{keep_empty_star_columns}{Keep remove empty star columns (Default: \code{TRUE})}
+\item{keep_empty_star_columns}{if \code{TRUE} (default), every correlation
+column keeps its star column, even when no correlation in it is
+significant, so that the columns have the same width. If \code{FALSE}, empty
+star columns are removed.}
 
 \item{summary_functions}{Any named list of functions that summarize data columns (e.g., \code{list(Mean = mean, SD = sd)}). Can also be a character vector of function names (e.g., \code{c("n", "M", "SD")}). Functions available in a character vector: IQR, Interquartile Range, Kurtosis, MAD, Median Absolute Deviation, M, Mean, Med, Median, n, N, Quantile, Range, SD, Skewness, Var, Variance}
 
-\item{column_formats}{column_formats object}
+\item{column_formats}{\code{\link[=column_formats]{column_formats()}} object that formats the summary
+columns (e.g., \emph{M} and \emph{SD}). If \code{NULL} (default), the column formats
+set with \code{\link[=apa7_defaults]{apa7_defaults()}}.}
 
-\item{...}{<\code{\link[rlang:args_data_masking]{data-masking}}> parameters passed to psych::corTest}
+\item{method}{kind of correlation (e.g., \code{"pearson"}, \code{"spearman"},
+\code{"kendall"}, \code{"biweight"}, or \code{"percentage"}), passed to
+\code{\link[correlation:correlation]{correlation::correlation()}}. Not used for \code{\link[correlation:correlation]{correlation::correlation()}}
+output.}
+
+\item{p_adjust}{method of adjusting the \emph{p}-values (and so the stars) for
+multiple comparisons (e.g., \code{"holm"}, \code{"bonferroni"}, or \code{"fdr"}).
+Unlike \code{\link[correlation:correlation]{correlation::correlation()}}, the default is \code{"none"}. Not used
+for \code{\link[correlation:correlation]{correlation::correlation()}} output.}
+
+\item{partial}{if \code{TRUE}, partial correlations, each controlling for all
+other variables in the table. Not used for \code{\link[correlation:correlation]{correlation::correlation()}}
+output.}
+
+\item{...}{other arguments passed to \code{\link[correlation:correlation]{correlation::correlation()}} (e.g.,
+\code{robust = TRUE}, \code{winsorize = .2}, or \code{multilevel = TRUE}). Not used for
+\code{\link[correlation:correlation]{correlation::correlation()}} output.}
+
+\item{output, note, font_family, font_size, text_color, border_color, border_width, line_spacing, table_width}{deprecated. If any is given, a flextable is returned as in apa7 0.2.0,
+with a warning (except \code{output = "tibble"}, which returns the table).
+Pass the table to \code{\link[=apa_flextable]{apa_flextable()}} instead, which takes the same styling
+arguments, with \code{note = TRUE} for the note or a character string for a
+note of your own.}
+
+\item{p_value}{deprecated; use \code{alpha}}
 }
 \value{
-flextable::flextable
+\code{apa7_tbl} (tibble)
 }
 \description{
 APA-formatted correlation table
 }
+\details{
+\code{apa_cor()} computes the correlations with \code{\link[correlation:correlation]{correlation::correlation()}}.
+By default, they are Pearson correlations of all pairwise complete
+observations, and the stars are for unadjusted \emph{p}-values. Use \code{method},
+\code{p_adjust}, \code{partial}, and the other arguments of
+\code{\link[correlation:correlation]{correlation::correlation()}} for other kinds of correlations. The column
+names of \code{data} are the variable names in the table, and they can contain
+spaces and symbols (e.g., \code{"Reading comprehension"}) for every kind of
+correlation: \code{apa_cor()} gives the variables internal names while the
+correlations are computed. Logical columns are correlated as 0 and 1.
+
+The output of \code{\link[correlation:correlation]{correlation::correlation()}} can also be passed as \code{data}.
+The table shows its correlations and \emph{p}-values, and the summary columns
+are computed from the data that \code{\link[correlation:correlation]{correlation::correlation()}} keeps with
+its results. Note that \code{\link[correlation:correlation]{correlation::correlation()}} uses Holm's method by
+default, so the stars are for adjusted \emph{p}-values unless
+\code{p_adjust = "none"}, and that its partial and multilevel correlations do
+not accept variable names with spaces. For those, use
+\code{apa_cor(data, partial = TRUE)} instead.
+
+\code{apa_cor()} returns an \code{apa7_tbl}, which is displayed as an APA-style
+table in documents (see \link{apa7_tbl}). \code{\link[=apa_note]{apa_note()}} writes its note: what
+kind of correlations are shown (unless they are ordinary Pearson
+correlations), how the \emph{p}-values were adjusted for multiple comparisons,
+and what the stars or bold values mean. With apaquarto, use the
+\code{apa-note} chunk option (e.g., \verb{#| apa-note: !expr apa7::apa_note(tbl)}).
+Otherwise, use \code{apa_flextable(tbl, note = TRUE)}. Correlations computed by
+group, between two sets of variables, or with Bayesian methods are not yet
+supported.
+
+In apa7 0.2.0 and earlier, \code{apa_cor()} computed the correlations with
+\code{\link[psych:corTest]{psych::corTest()}}. Its \code{adjust} argument is still accepted as
+\code{p_adjust}, with a warning, and \code{use = "complete"} removes incomplete
+rows, with a warning. Until apa7 0.3.0, \code{apa_cor()} returned a flextable
+with the note below it, and it took the arguments that style a flextable.
+These arguments still work, with a warning.
+}
 \examples{
-apa_cor(mtcars[, c("mpg", "am", "gear", "carb")])
-apa_cor(mtcars[, c("mpg", "am", "gear", "carb")],
-        output = "tibble",
-        star_significant = FALSE)
+tbl <- apa_cor(mtcars[, c("mpg", "am", "gear", "carb")])
+tbl
+apa_note(tbl)
+
+# A flextable with the note below it, for documents without apaquarto
+apa_flextable(tbl, note = TRUE)
+
+# Significant correlations in bold instead of starred
+apa_cor(mtcars[, c("mpg", "am", "gear", "carb")], bold_significant = TRUE)
+
+# Partial Spearman correlations, with variable names that have spaces
+d <- mtcars[, c("mpg", "wt", "hp")]
+names(d) <- c("Miles per gallon", "Weight (1000 lbs)", "Gross horsepower")
+apa_cor(d, method = "spearman", partial = TRUE)
+
+# Output of correlation::correlation()
+correlation::correlation(trees, method = "spearman") |>
+  apa_cor()
+}
+\references{
+Benjamini, Y., & Hochberg, Y. (1995). Controlling the false discovery
+rate: A practical and powerful approach to multiple testing. \emph{Journal of the
+Royal Statistical Society: Series B (Methodological), 57}(1), 289--300.
+\doi{10.1111/j.2517-6161.1995.tb02031.x}
+
+Holm, S. (1979). A simple sequentially rejective multiple test
+procedure. \emph{Scandinavian Journal of Statistics, 6}(2), 65--70.
 }

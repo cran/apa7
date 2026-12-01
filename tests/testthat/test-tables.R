@@ -1,57 +1,33 @@
 library(apa7)
 library(testthat)
 
-# apa_chisq ----
-
-test_that("apa_chisq returns an apaflextable for a valid 2-column data frame", {
-  result <- apa_chisq(mtcars[, c("am", "gear")])
-  expect_true(inherits(result, "flextable"))
-  expect_warning(
-    apa_chisq(
-      mtcars[, c("am", "gear")],
-      suppress_warnings = FALSE,
-      note = "hello"
-    )
-  )
-})
-
-test_that("apa_chisq errors on non-data.frame input", {
-  expect_error(apa_chisq(matrix(1:4, 2, 2)), "data.frame")
-})
-
-test_that("apa_chisq errors when data has more or fewer than 2 columns", {
-  expect_error(apa_chisq(mtcars[, c("am", "gear", "cyl")]))
-  expect_error(apa_chisq(mtcars[, "am", drop = FALSE]))
-})
-
-test_that("apa_chisq errors when contingency table is smaller than 2x2", {
-  d <- data.frame(a = c(1, 1), b = c(2, 2))
-  expect_error(apa_chisq(d), "2 by 2")
-})
-
 # apa_cor ----
 
-test_that("apa_cor returns a flextable by default", {
+test_that("apa_cor returns an apa7_tbl with a note record", {
   result <- apa_cor(
     mtcars[, c("mpg", "am", "gear")],
     keep_empty_star_columns = FALSE
   )
-  expect_true(inherits(result, "flextable"))
+  expect_s3_class(result, "apa7_tbl")
+  expect_match(apa_note(result), "\u2264&nbsp;[.]001")
+  expect_s3_class(apa_flextable(result, note = TRUE), "flextable")
 })
 
-test_that("apa_cor returns a tibble when output = 'tibble'", {
-  result <- apa_cor(
-    mtcars[, c("mpg", "am", "gear")],
-    output = "tibble",
-    star_significant = FALSE
-  )
-  expect_true(tibble::is_tibble(result) || is.data.frame(result))
+test_that("apa_cor's flextable arguments still work, with a warning", {
+  d <- mtcars[, c("mpg", "am", "gear")]
+  withr::local_options(rlib_warning_verbosity = "verbose")
+  expect_warning(ft <- apa_cor(d, note = "My note"), "deprecated")
+  expect_s3_class(ft, "flextable")
+  expect_warning(ft <- apa_cor(d, font_size = 10), "font_size")
+  expect_s3_class(ft, "flextable")
+  expect_warning(tbl <- apa_cor(d, output = "tibble"), "output")
+  expect_s3_class(tbl, "apa7_tbl")
 })
 
 test_that("apa_cor tibble output has expected variable column", {
+  skip_on_cran()
   result <- apa_cor(
     mtcars[, c("mpg", "am", "gear")],
-    output = "tibble",
     bold_significant = TRUE
   )
   expect_true("Variable" %in% colnames(result))
@@ -61,19 +37,13 @@ test_that("apa_cor tibble output has expected variable column", {
   )
   expect_no_error(result)
 
-  result <- apa_cor(
-    mtcars[, c("mpg", "am", "gear")],
-    bold_significant = TRUE,
-    note = "My note"
-  )
-  expect_no_error(result)
 })
 
 test_that("apa_cor tibble output has one row per variable", {
+  skip_on_cran()
   vars <- c("mpg", "am", "gear", "carb")
   result <- apa_cor(
     mtcars[, vars],
-    output = "tibble",
     star_significant = FALSE
   )
   expect_equal(nrow(result), length(vars))
@@ -88,8 +58,7 @@ test_that("apa_cor tibble output has one row per variable", {
   expect_equal(
     apa_cor(
       mtcars[, vars],
-      output = "tibble",
-      star_significant = FALSE,
+        star_significant = FALSE,
       summary_functions = c("Mean")
     ) |>
       ncol(),
@@ -99,8 +68,7 @@ test_that("apa_cor tibble output has one row per variable", {
   expect_equal(
     apa_cor(
       mtcars[, vars],
-      output = "tibble",
-      star_significant = FALSE,
+        star_significant = FALSE,
       summary_functions = NULL,
       keep_empty_star_columns = TRUE
     ) |>
@@ -195,6 +163,7 @@ test_that("apa_parameters.list aligns values across models", {
 })
 
 test_that("apa_parameters.list handles lists of glm models", {
+  skip_on_cran()
   fits <- suppressWarnings(list(
     glm(am ~ wt, data = mtcars, family = binomial),
     glm(am ~ wt + hp, data = mtcars, family = binomial)
@@ -203,11 +172,10 @@ test_that("apa_parameters.list handles lists of glm models", {
   expect_true(all(c("*OR*", "*z*") %in% colnames(result)))
   expect_equal(nrow(result), 5L)
 
-  # Default performance parameters use the pseudo-R2
+  # Default performance parameters use the pseudo-R2, in rows by default
   result <- apa_parameters(fits)
-  expect_true(
-    all(c("*R*^2^~Tjur~", "&Delta;*R*^2^~Tjur~") %in% colnames(result))
-  )
+  labels <- trimws(result$Variable, whitespace = "[\\h\\v]")
+  expect_true(all(c("*R*^2^~Tjur~", "*&chi;*^2^(1)", "*AIC*") %in% labels))
   expect_no_error(apa_flextable(result))
 })
 
@@ -331,6 +299,7 @@ test_that("apa_flextable handles Model as the row title column", {
 # ordinal models ----
 
 test_that("apa_parameters.polr reports ORs, z tests, and thresholds", {
+  skip_on_cran()
   skip_if_not_installed("MASS")
   skip_if_not_installed("carData")
   fit <- MASS::polr(poverty ~ gender + age, data = carData::WVS, Hess = TRUE)
@@ -373,6 +342,7 @@ test_that("apa_parameters.clm matches apa_parameters.polr", {
 })
 
 test_that("lists of ordinal models are compared with likelihood ratio tests", {
+  skip_on_cran()
   skip_if_not_installed("MASS")
   skip_if_not_installed("carData")
   m1 <- MASS::polr(poverty ~ gender, data = carData::WVS, Hess = TRUE)
@@ -385,6 +355,7 @@ test_that("lists of ordinal models are compared with likelihood ratio tests", {
 # named lists of models ----
 
 test_that("named lists label models by name", {
+  skip_on_cran()
   fits <- list(
     Cylinders = lm(mpg ~ cyl, data = mtcars),
     `Cylinders and weight` = lm(mpg ~ cyl + wt, data = mtcars)
@@ -429,18 +400,24 @@ test_that("apa_parameters.merMod shows fixed and random effects", {
   expect_equal(
     result$Variable,
     c(
-      "Constant",
-      "Days",
-      "Subject: *SD* (Constant)",
-      "Subject: *SD* (Days)",
-      "Subject: *r* (Constant, Days)",
-      "Residual *SD*"
+      "Fixed effects",
+      paste0("\u2003", c("Constant", "Days")),
+      "Random effects (*SD*)",
+      "\u2003Subject",
+      paste0("\u2003\u2003", c("Constant", "Days", "*r* (Constant, Days)")),
+      "\u2003Residual"
     )
   )
+  # Without headings, the effects are not indented
+  expect_equal(
+    apa_parameters(fit, effect_headings = FALSE)$Variable[c(1, 3)],
+    c("Constant", "Subject: *SD* (Constant)")
+  )
   # Random-effect rows show only the estimate; correlations lack a leading zero
-  expect_true(all(result[["*p*"]][3:6] %in% c("", NA)))
-  expect_equal(gsub("[ -  ]", "", result[["*B*"]][5]), ".07")
+  expect_true(all(result[["*p*"]][5:9] %in% c("", NA)))
+  expect_equal(gsub("[ -  ]", "", result[["*B*"]][8]), ".07")
 
+  # Without random effects, there are no headings
   expect_equal(nrow(apa_parameters(fit, random = FALSE)), 2L)
   # Other ci_methods pass through
   expect_true("*t*(174)" %in% colnames(apa_parameters(fit, ci_method = "wald")))
@@ -463,14 +440,18 @@ test_that("apa_parameters.merMod reports odds ratios for glmer", {
   )
   result <- apa_parameters(fit)
   expect_true(all(c("*OR*", "*z*") %in% colnames(result)))
-  expect_equal(result$Variable[5], "Herd: *SD* (Constant)")
   expect_equal(
-    as.numeric(gsub("[ -  ]", "", result[["*OR*"]][2])),
+    result$Variable[6:8],
+    c("Random effects (*SD*)", "\u2003Herd", "\u2003\u2003Constant")
+  )
+  expect_equal(
+    as.numeric(gsub("[ -  ]", "", result[["*OR*"]][3])),
     round(exp(lme4::fixef(fit)[["period2"]]), 2)
   )
 })
 
 test_that("mixed-model fit and comparisons", {
+  skip_on_cran()
   skip_if_not_installed("lme4")
   skip_if_not_installed("pbkrtest")
   m0 <- lme4::lmer(Reaction ~ Days + (1 | Subject), data = lme4::sleepstudy)
@@ -503,7 +484,7 @@ test_that("mixed-model fit and comparisons", {
     comp[["&Delta;*R*^2^~conditional~"]][2],
     apa7:::align_chr(diff(r2c), trim_leading_zeros = TRUE)
   )
-  result <- suppressMessages(apa_parameters(list(m0, m1)))
+  result <- suppressMessages(apa_parameters(list(m0, m1), performance_layout = "columns"))
   expect_true(all(
     c(
       "*R*^2^~marginal~",
@@ -520,9 +501,77 @@ test_that("mixed-model fit and comparisons", {
   expect_no_error(apa_flextable(result))
   # An explicit choice is respected
   result <- suppressMessages(
-    apa_parameters(list(m0, m1), performance_parameters = c("R2", "deltaR2"))
+    apa_parameters(list(m0, m1), performance_parameters = c("R2", "deltaR2"), performance_layout = "columns")
   )
   expect_false("*R*^2^~conditional~" %in% colnames(result))
+})
+
+# Remove spaces, including the figure, em, and thin spaces used for alignment
+strip_spaces <- function(x) gsub("[[:space:]     ]", "", x)
+
+test_that("performance_layout\ =\ 'rows' puts R2 and its change below each model", {
+  m1 <- lm(mpg ~ wt, data = mtcars)
+  m2 <- lm(mpg ~ wt + hp, data = mtcars)
+  m3 <- lm(mpg ~ wt + hp + qsec, data = mtcars)
+  columns <- apa_parameters(list(m1, m2, m3), performance_layout = "columns")
+  # Rows are the default
+  rows <- apa_parameters(list(m1, m2, m3))
+  # No metric columns
+  expect_false(any(c("*R*^2^", "&Delta;*R*^2^") %in% colnames(rows)))
+  expect_identical(colnames(rows), setdiff(colnames(columns), c("*R*^2^", "&Delta;*R*^2^")))
+  labels <- rows$Variable
+  # Model 1 has R2 but no change; later models have both, after their
+  # parameters
+  expect_equal(sum(labels == "*R*^2^"), 3)
+  expect_equal(sum(labels == "&Delta;*R*^2^"), 2)
+  heading <- which(rows$Model != "")
+  block2 <- labels[heading[2]:(heading[3] - 1)]
+  expect_equal(utils::tail(block2, 3), c("*R*^2^", "&Delta;*R*^2^", "*F*(1, 29)"))
+  # Model 1 is tested against a model with only a constant: its overall F
+  overall <- summary(m1)$fstatistic
+  expect_true("*F*(1, 30)" %in% labels[heading[1]:(heading[2] - 1)])
+  f_rows <- strip_spaces(rows[["*B*"]][startsWith(labels, "*F*(")])
+  expect_equal(f_rows[1], paste0(sprintf("%.2f", overall[["value"]]), "^\\*\\*\\*^"))
+  # Values are those of the columns layout, in the first value column
+  r2_rows <- strip_spaces(rows[["*B*"]][labels == "*R*^2^"])
+  expect_equal(r2_rows, strip_spaces(columns[["*R*^2^"]][columns$Model != ""]))
+  delta <- strip_spaces(rows[["*B*"]][labels == "&Delta;*R*^2^"])
+  expect_true(all(grepl("^\\.\\d\\d", delta)))
+  # Parameter labels are formatted when the table is made, so the metric
+  # labels are not formatted as variable names
+  expect_identical(attr(rows, "no_format_columns"), "Variable")
+  expect_true("Wt" %in% strip_spaces(labels))
+  # The note defines the change in R2
+  expect_match(apa_note(rows), "change in \\*R\\*\\^2\\^")
+  expect_s3_class(apa_flextable(rows), "flextable")
+  expect_error(apa_parameters(list(m1, m2), performance_layout = "side"), "should be one of")
+})
+
+test_that("performance_layout\ =\ 'rows' puts metrics after random effects", {
+  skip_if_not_installed("lme4")
+  skip_on_cran()
+  d <- lme4::sleepstudy
+  m0 <- lme4::lmer(Reaction ~ 1 + (1 | Subject), data = d, REML = FALSE)
+  m1 <- lme4::lmer(Reaction ~ Days + (1 | Subject), data = d, REML = FALSE)
+  result <- suppressMessages(
+    apa_parameters(list(m0, m1), performance_layout = "rows", ci_method = "wald")
+  )
+  labels <- strip_spaces(result$Variable)
+  heading <- which(result$Model != "")
+  block2 <- labels[heading[2]:length(labels)]
+  residual <- which(block2 == "Residual")
+  expect_equal(
+    block2[(residual + 1):length(block2)],
+    c("*R*^2^~marginal~", "*R*^2^~conditional~", "*&chi;*^2^(1)", "*AIC*")
+  )
+  # The test of the change matches a likelihood ratio test
+  chisq <- 2 * (as.numeric(stats::logLik(m1)) - as.numeric(stats::logLik(m0)))
+  values <- strip_spaces(result[["*B*"]][labels == "*&chi;*^2^(1)"])
+  # The value is followed by its stars (e.g., "116.46^\*\*\*^")
+  # Model 1 has only a constant, so it is not tested against itself
+  expect_length(values, 1)
+  expect_equal(sub("\\^.*$", "", values), sprintf("%.2f", chisq))
+  expect_no_error(apa_flextable(result))
 })
 
 # Confidence intervals ----
@@ -599,6 +648,7 @@ test_that("apa_parameters.lm passes vcov to model_parameters (robust SEs)", {
 })
 
 test_that("apa_parameters.glm shows exponentiated confidence intervals", {
+  skip_on_cran()
   fit <- glm(carb ~ wt, data = mtcars, family = poisson)
   result <- apa_parameters(fit, predictor_parameters = exp_ci_parameters)
   expect_equal(
@@ -713,6 +763,7 @@ test_that("apa_parameters.list re-aligns confidence intervals across models", {
 # align_padded_columns ----
 
 test_that("apa_flextable left-aligns padded columns and centers the block", {
+  skip_on_cran()
   glm1 <- suppressWarnings(glm(am ~ wt + hp, data = mtcars, family = binomial))
   d <- apa_parameters(
     glm1,
@@ -725,6 +776,12 @@ test_that("apa_flextable left-aligns padded columns and centers the block", {
   expect_true(all(pad[, "*z*"] > 3))
   # Uniform padding within the column
   expect_equal(length(unique(pad[, "*z*"])), 1L)
+  # A nearly equal right padding keeps the block centered where columns are
+  # sized to their contents (HTML), and the block still fits the column
+  pad_right <- ft$body$styles$pars$padding.right$data
+  expect_equal(unique(pad_right[, "*z*"]), unique(pad[, "*z*"]) - 3)
+  width <- ft$body$colwidths[[match("*z*", ft$col_keys)]] * 72
+  expect_lte(unique(pad[, "*z*"]) + unique(pad_right[, "*z*"]), width)
 
   # Unpadded columns stay centered
   d2 <- tibble::tibble(Variable = c("a", "b"), x = c("one", "two"))
@@ -735,6 +792,7 @@ test_that("apa_flextable left-aligns padded columns and centers the block", {
 # apa7_tbl ----
 
 test_that("apa tables have class apa7_tbl and remain tibbles", {
+  skip_on_cran()
   fit <- lm(mpg ~ cyl + wt, data = mtcars)
   m1 <- lm(mpg ~ cyl, data = mtcars)
   glms <- suppressWarnings(list(
@@ -868,6 +926,7 @@ test_that("add_star_column", {
 
 # apa_flextable ----
 test_that("apa_flextable", {
+  skip_on_cran()
   d <- mtcars %>%
     dplyr::select(vs, am, gear, carb) |>
     tidyr::pivot_longer(-vs, names_to = "Variable") |>
@@ -911,6 +970,242 @@ test_that("pivot_wider_name_first ", {
 
   expect_error(
     pivot_wider_name_first(d, names_from = c(Model, p), values_from = c(t, p)),
-    "Only one names_from variable is allowed."
+    "Only one `names_from` column is allowed."
   )
+})
+
+test_that("pivot_wider_name_first honors names_prefix, names_sep, and names_vary", {
+  d <- data.frame(Model = 1:2, t = c(2.1, 0.8), p = c(.04, .45))
+  wide <- \(...) colnames(pivot_wider_name_first(d, names_from = Model, values_from = c(t, p), ...))
+  expect_equal(wide(), c("1_t", "1_p", "2_t", "2_p"))
+  expect_equal(wide(names_prefix = "Model "), c("Model 1_t", "Model 1_p", "Model 2_t", "Model 2_p"))
+  expect_equal(wide(names_sep = "."), c("1.t", "1.p", "2.t", "2.p"))
+  expect_equal(wide(names_vary = "fastest"), c("1_t", "2_t", "1_p", "2_p"))
+  # Braces are literal text, not glue expressions
+  expect_equal(wide(names_prefix = "{M}"), c("{M}1_t", "{M}1_p", "{M}2_t", "{M}2_p"))
+})
+
+test_that("apa_cor centers every summary column", {
+  skip_on_cran()
+  # Body cells of the summary columns are centered, with equal padding
+  summary_alignment <- function(ft) {
+    info <- flextable::information_data_paragraph(ft)
+    keys <- setdiff(ft$col_keys, c("apa7listcolumn", "Variable"))
+    keys <- keys[!grepl("apa7starcolumn$|^[0-9]+$", keys)]
+    body <- info[info$.part == "body" & info$.col_id %in% keys, ]
+    list(
+      keys = keys,
+      align = unique(body$text.align),
+      balanced = all(body$padding.left == body$padding.right)
+    )
+  }
+  a <- summary_alignment(apa_flextable(apa_cor(trees)))
+  expect_equal(a$keys, c("*M*", "*SD*"))
+  expect_equal(a$align, "center")
+  expect_true(a$balanced)
+
+  b <- summary_alignment(apa_flextable(apa_cor(
+    mtcars[, c("mpg", "hp", "wt")],
+    summary_functions = c("n", "M", "SD", "Skewness", "Kurtosis", "Median", "IQR", "Var")
+  )))
+  expect_length(b$keys, 8)
+  expect_equal(b$align, "center")
+  expect_true(b$balanced)
+})
+
+test_that("random effects can be shown as variances and covariances", {
+  skip_if_not_installed("lme4")
+  skip_if_not_installed("pbkrtest")
+  fit <- lme4::lmer(Reaction ~ Days + (Days | Subject), data = lme4::sleepstudy)
+  result <- apa_parameters(fit, random_scale = "variance")
+  expect_equal(result$Variable[4:5], c("Random effects (*Var*)", "\u2003Subject"))
+  expect_equal(result$Variable[8], "\u2003\u2003*Cov* (Constant, Days)")
+  vc <- as.data.frame(lme4::VarCorr(fit))
+  values <- as.numeric(gsub("[^0-9.\u2212-]", "", result[["*B*"]][c(6:8, 9)]))
+  expect_equal(values, round(vc$vcov, 2))
+  note <- apa_note(result)
+  expect_match(note, "*Var*\u00A0=\u00A0variance; *Cov*\u00A0=\u00A0covariance.", fixed = TRUE)
+  expect_no_match(note, "standard deviation", fixed = TRUE)
+
+  # The SD scale defines its symbols, too
+  expect_match(
+    apa_note(apa_parameters(fit)),
+    "*SD*\u00A0=\u00A0standard deviation; *r*\u00A0=\u00A0correlation.",
+    fixed = TRUE
+  )
+
+  # Without headings, the labels name the statistic
+  plain <- apa_parameters(fit, random_scale = "variance", effect_headings = FALSE)
+  expect_equal(
+    plain$Variable[3:6],
+    c(
+      "Subject: *Var* (Constant)", "Subject: *Var* (Days)",
+      "Subject: *Cov* (Constant, Days)", "Residual *Var*"
+    )
+  )
+  expect_error(apa_parameters(fit, random_scale = "precision"), "should be one of")
+})
+
+test_that("variance-scale nlme residual structures are squared or doubled", {
+  skip_if_not_installed("nlme")
+  fit <- nlme::lme(
+    distance ~ age + Sex,
+    random = ~ 1 | Subject,
+    weights = nlme::varIdent(form = ~ 1 | Sex),
+    data = nlme::Orthodont
+  )
+  result <- apa_parameters(fit, random_scale = "variance")
+  ratio <- stats::coef(fit$modelStruct$varStruct, unconstrained = FALSE)
+  row <- result$Variable == "\u2003Residual variance ratio: Female"
+  expect_equal(as_num(result[["*B*"]][row]), unname(round(ratio^2, 2)))
+  expect_match(apa_note(result), "has its own residual variance", fixed = TRUE)
+
+  fit_power <- nlme::lme(
+    distance ~ age,
+    random = ~ 1 | Subject,
+    weights = nlme::varPower(form = ~ age),
+    data = nlme::Orthodont
+  )
+  delta <- stats::coef(fit_power$modelStruct$varStruct, unconstrained = FALSE)
+  power <- apa_parameters(fit_power, random_scale = "variance")
+  row <- grepl("variance power", power$Variable, fixed = TRUE)
+  expect_equal(as_num(power[["*B*"]][row]), unname(round(2 * delta, 2)))
+})
+
+test_that("each cluster gets a subheading; nested clusters are spelled out", {
+  skip_if_not_installed("lme4")
+  set.seed(1)
+  d <- data.frame(
+    school = rep(1:6, each = 20),
+    classroom = rep(1:4, each = 5, times = 6),
+    item = rep(1:5, times = 24)
+  )
+  d$y <- rnorm(120) + rep(rnorm(6), each = 20) + rep(rnorm(24), each = 5) + rnorm(5)[d$item]
+  nested <- suppressMessages(lme4::lmer(y ~ 1 + (1 | school / classroom), data = d))
+  result <- apa_parameters(nested, ci_method = "wald")
+  expect_equal(
+    result$Variable[3:8],
+    c(
+      "Random effects (*SD*)",
+      "\u2003Classroom in School", "\u2003\u2003Constant",
+      "\u2003School", "\u2003\u2003Constant",
+      "\u2003Residual"
+    )
+  )
+  crossed <- suppressMessages(lme4::lmer(y ~ 1 + (1 | school) + (1 | item), data = d))
+  labels <- apa_parameters(crossed, ci_method = "wald")$Variable
+  expect_true(all(c("\u2003School", "\u2003Item") %in% labels))
+  expect_equal(sum(labels == "\u2003\u2003Constant"), 2)
+})
+
+test_that("apa_cor() tables fill the table width, with inches still accepted", {
+  skip_on_cran()
+  d <- apa_cor(mtcars[, c("mpg", "wt", "hp")])
+  total_width <- function(ft) sum(ft$body$colwidths)
+
+  # Default: the full width of 6.5 inches, as before
+  full <- apa_flextable(d)
+  expect_equal(total_width(full), 6.5, tolerance = 1e-6)
+  expect_equal(full$properties$width, 1)
+  # The correlation columns have equal widths
+  w <- full$body$colwidths
+  expect_equal(unname(w[c("1", "2", "3")]), rep(w[["1"]], 3))
+
+  half <- apa_flextable(d, table_width = .5)
+  expect_equal(total_width(half), 3.25, tolerance = 1e-6)
+  expect_equal(half$properties$width, .5)
+
+  # Values above 1 are read as inches, with a warning
+  expect_warning(inches <- apa_flextable(d, table_width = 5), "read as a width in inches")
+  expect_equal(total_width(inches), 5, tolerance = 1e-6)
+  expect_equal(inches$properties$width, 5 / 6.5)
+
+  # 0 keeps the widths that fit the contents
+  expect_lt(total_width(apa_flextable(d, table_width = 0)), 6.5)
+
+  expect_error(apa_flextable(d, table_width = -1), "proportion")
+  expect_error(apa_flextable(d, table_width = "wide"), "proportion")
+})
+
+test_that("backticked variable names give no insight warning and the same results", {
+  d <- na.omit(psych::sat.act)
+  d_bt <- d
+  names(d_bt)[names(d_bt) %in% c("SATV", "SATQ")] <- c("SAT-V", "SAT-Q")
+  m1 <- lm(ACT ~ SATV, data = d)
+  m2 <- lm(ACT ~ SATV + SATQ, data = d)
+  b1 <- lm(ACT ~ `SAT-V`, data = d_bt)
+  b2 <- lm(ACT ~ `SAT-V` + `SAT-Q`, data = d_bt)
+
+  expect_no_warning(tbl_list <- apa_parameters(list(b1, b2)))
+  expect_no_warning(tbl_perf <- apa_performance(b2))
+  expect_no_warning(tbl_comp <- apa_performance_comparison(list(b1, b2)))
+
+  syntactic_list <- tibble::as_tibble(apa_parameters(list(m1, m2)))
+  tbl_list <- tibble::as_tibble(tbl_list)
+  tbl_list$Variable <- sub("SAT-", "SAT", tbl_list$Variable)
+  expect_identical(tbl_list, syntactic_list)
+  expect_identical(tibble::as_tibble(tbl_perf), tibble::as_tibble(apa_performance(m2)))
+  expect_identical(
+    tibble::as_tibble(tbl_comp),
+    tibble::as_tibble(apa_performance_comparison(list(m1, m2)))
+  )
+})
+
+test_that("muffle_backtick_warning() lets other warnings through", {
+  expect_warning(muffle_backtick_warning(warning("something else")), "something else")
+  expect_no_warning(muffle_backtick_warning(warning("using syntactically invalid variable names")))
+  expect_identical(muffle_backtick_warning(1 + 1), 2)
+})
+
+test_that("renamed arguments still work, with a warning", {
+  d <- data.frame(x_n = 3, x_mean = 4, y_n = 5, y_mean = 6)
+  expect_warning(
+    old <- add_break_columns(d = d, x_mean),
+    "`d` argument of `add_break_columns()` is deprecated",
+    fixed = TRUE
+  )
+  expect_identical(old, add_break_columns(d, x_mean))
+  expect_identical(add_break_columns(data = d, x_mean), add_break_columns(d, x_mean))
+
+  expect_warning(
+    old <- apa_p_star_note(x = c(.01, .001)),
+    "`x` argument of `apa_p_star_note()` is deprecated",
+    fixed = TRUE
+  )
+  expect_identical(old, apa_p_star_note(alpha = c(.01, .001)))
+  expect_identical(apa_p_star_note(c(.01, .001)), apa_p_star_note(alpha = c(.01, .001)))
+
+  d_cor <- mtcars[, c("mpg", "wt", "qsec")]
+  expect_warning(
+    old <- apa_cor(d_cor, p_value = .001),
+    "`p_value` argument of `apa_cor()` is deprecated",
+    fixed = TRUE
+  )
+  expect_identical(old, apa_cor(d_cor, alpha = .001))
+})
+
+test_that("apa_performance_comparison() stars several columns", {
+  m1 <- lm(mpg ~ cyl, data = mtcars)
+  m2 <- lm(mpg ~ cyl + wt, data = mtcars)
+  cp <- apa_performance_comparison(list(A = m1, B = m2), starred = c("deltaR2", "F"))
+  expect_true(grepl("*", cp[[grep("Delta", names(cp))[1]]][2], fixed = TRUE))
+  expect_true(grepl("*", cp[[grep("F", names(cp), fixed = TRUE)[1]]][2], fixed = TRUE))
+})
+
+test_that("header_align_vertical aligns the header of every table", {
+  d <- data.frame(Group = "A", `Model 1_b` = 1, `Model 1_SE` = 2, check.names = FALSE)
+  for (va in c("top", "middle", "bottom")) {
+    ft <- apa_flextable(d, header_align_vertical = va)
+    expect_true(all(ft$header$styles$cells$vertical.align$data == va), label = va)
+  }
+})
+
+test_that("apa_flextable adds the note of a list of models", {
+  m1 <- lm(mpg ~ wt, data = mtcars)
+  m2 <- lm(mpg ~ wt + hp, data = mtcars)
+  tbl <- apa_parameters(list(m1, m2))
+  ft <- apa_flextable(tbl, note = TRUE)
+  footer <- flextable::information_data_chunk(ft)
+  footer <- paste(footer$txt[footer$.part == "footer"], collapse = "")
+  expect_match(footer, "change in", fixed = TRUE)
 })

@@ -7,16 +7,16 @@
 apa_style(
   x,
   font_family = NULL,
-  font_size = 12,
+  font_size = NULL,
   text_color = "black",
   border_color = "black",
   border_width = 0.5,
-  line_spacing = 2,
+  line_spacing = NULL,
   horizontal_padding = 3,
   table_align = "left",
   header_align_vertical = c("top", "middle", "bottom"),
   layout = "autofit",
-  table_width = 0,
+  table_width = NULL,
   markdown = TRUE,
   markdown_header = markdown,
   markdown_body = markdown,
@@ -26,50 +26,118 @@ apa_style(
 )
 }
 \arguments{
-\item{x}{object}
+\item{x}{a \code{\link[flextable:flextable]{flextable::flextable()}}}
 
-\item{font_family}{font family}
+\item{font_family}{font family (e.g., \code{"Times New Roman"} or \code{"Arial"}). If
+\code{NULL} (default), the font set with \code{apa7_defaults(font_family = )}
+(Times New Roman unless changed).}
 
-\item{font_size}{font size}
+\item{font_size}{font size, in points. If \code{NULL} (default), the size set
+with \code{apa7_defaults(font_size = )} (12 unless changed).}
 
-\item{text_color}{text color}
+\item{text_color}{color of the text: an R color name (e.g., \code{"black"}, the
+default) or a hex code (e.g., \code{"#333333"})}
 
-\item{border_color}{border color}
+\item{border_color}{color of the rules, in the same forms as \code{text_color}}
 
-\item{border_width}{border width in pixels}
+\item{border_width}{width of the rules, in points (default: 0.5)}
 
-\item{line_spacing}{spacing between lines}
+\item{line_spacing}{spacing between lines of the header and body (e.g., 2
+for double spacing or 1 for single spacing). If \code{NULL} (default), the
+spacing set with \code{apa7_defaults(line_spacing = )} (2 unless changed). Table
+notes are single-spaced.}
 
-\item{horizontal_padding}{horizontal padding (in pixels)}
+\item{horizontal_padding}{space to the left and right of each cell's
+contents, in points (default: 3)}
 
-\item{table_align}{table alignment ("left", "center", "right")}
+\item{table_align}{alignment of the table on the page: \code{"left"} (default),
+\code{"center"}, or \code{"right"}}
 
-\item{header_align_vertical}{vertical alignment of headers. Can be "top", "middle", or "bottom"}
+\item{header_align_vertical}{vertical alignment of header text when header
+cells differ in height: \code{"top"} (default), \code{"middle"}, or \code{"bottom"}}
 
-\item{layout}{table layout ("autofit", "fixed")}
+\item{layout}{\code{"autofit"} (default) lets the column widths adjust to the
+contents in Word; \code{"fixed"} keeps the widths as set (see
+\code{\link[flextable:set_table_properties]{flextable::set_table_properties()}})}
 
-\item{table_width}{table width (in pixels, 0 for auto)}
+\item{table_width}{width of the table, in the same forms in every apa7
+function: a proportion from 0 to 1 of the default width (the full width
+of a portrait page unless changed with \code{apa7_defaults(table_width = )}),
+\code{"page"} (or \code{"portrait"}) for the full width of a portrait page,
+\code{"landscape"} for a landscape page, \code{"column"} for one column of a
+two-column page, or a named number: a proportion of one of these widths
+(e.g., \code{c(landscape = .8)}) or a width in \code{inches}, \code{cm}, or \code{mm} (e.g.,
+\code{c(inches = 5)}). With 0, the columns are only as wide as their contents
+need. If \code{NULL} (default), the width set by the code chunk's
+\code{apa7-width} option in Quarto (e.g., \verb{#| apa7-width: landscape}, or
+\verb{#| apa7-width: \{landscape: .8\}} for a named number) or \code{apa7.width}
+option in R Markdown, or \code{"page"} for a chunk with apaquarto's
+\code{apa-twocolumn: true}; otherwise, the \code{table_width} set with
+\code{\link[=apa7_defaults]{apa7_defaults()}} (1 unless changed). The widths of the pages and the column are set with
+the \code{page_width}, \code{landscape_width}, and \code{column_width} arguments of
+\code{\link[=apa7_defaults]{apa7_defaults()}}. A number greater than 1 is read as inches, with a
+warning to write it as \code{c(inches = )}.}
 
-\item{markdown}{apply markdown formatting to header and body}
+\item{markdown}{if \code{TRUE} (default), text in the header and body is
+converted from markdown (e.g., \verb{*p*} becomes an italic \emph{p})}
 
-\item{markdown_header}{apply markdown formatting to header}
+\item{markdown_header, markdown_body}{whether the header or the body is
+converted from markdown (both default to \code{markdown})}
 
-\item{markdown_body}{apply markdown formatting to body}
+\item{no_markdown_columns}{body columns whose text is shown as it is, not
+converted from markdown (unquoted or quoted names, or tidyselect helpers)}
 
-\item{no_markdown_columns}{body columns that should not be treated as markdown}
+\item{no_markdown_columns_header}{column headers that are not converted
+from markdown. By default, the same columns as \code{no_markdown_columns}.}
 
-\item{no_markdown_columns_header}{column headers that should not be treated as markdown}
-
-\item{separate_headers}{separate headers into column spanner labels}
+\item{separate_headers}{if \code{TRUE} (default) and the table has one header
+row, column names with an underscore are split into a column spanner and
+a header (e.g., \verb{Model 1_B} becomes "B" under a "Model 1" spanner)}
 }
 \value{
-object
+flextable::flextable
 }
 \description{
-Style \code{flextable::flextable} object according to APA style
+\code{apa_style()} applies the fonts, rules, spacing, and alignment of an APA-style
+table to a flextable and converts markdown in its cells. \code{\link[=apa_flextable]{apa_flextable()}}
+calls it, so it is needed only for a flextable made some other way.
+}
+\details{
+With a few minor details omitted, \code{apa_style()} does roughly this:
+\enumerate{
+\item Separates the headers into column spanners and deckered heads at
+underscores, if \code{separate_headers = TRUE} and the header has one row.
+\item Sets the font, font size, and text color of every cell.
+\item Draws the three horizontal rules of an APA table: above the header, below
+the header, and below the body.
+\item Top-aligns the body cells, centers the header text, and aligns the
+header cells vertically with \code{header_align_vertical}.
+\item Adds space above and below each cell's text, (\code{line_spacing} - 1) times
+2/3 of the font size, so that rows have the spacing of \code{line_spacing}
+while text that wraps within a cell stays single-spaced. In Typst output,
+the space is a little larger, because Typst measures lines differently
+than Word does. The left and right padding is \code{horizontal_padding}.
+\item Styles apa7's helper columns. Break columns (from \code{\link[=add_break_columns]{add_break_columns()}})
+are left empty. Star columns (from \code{\link[=add_star_column]{add_star_column()}} and
+\code{\link[=separate_star_column]{separate_star_column()}}) and list columns (from \code{\link[=add_list_column]{add_list_column()}}) have
+no header and no padding on the side next to the column they belong to,
+so that the two read as one column.
+\item Sets the table's layout, alignment on the page, and width (\code{layout},
+\code{table_align}, and \code{table_width}). In Word, the table is kept on the same
+page as the text that follows it.
+\item Converts markdown in the header and the body with
+\code{\link[ftExtra:colformat_md]{ftExtra::colformat_md()}}, except in the columns named in
+\code{no_markdown_columns_header} and \code{no_markdown_columns} and in cells that
+are already formatted.
+\item If the first column is named \code{Variable} or \code{Predictor}, left-aligns it.
+}
 }
 \examples{
 d <- data.frame(x = 1:3, y = 4:6)
 flextable::flextable(d) |>
   apa_style()
+}
+\references{
+American Psychological Association. (2020). \emph{Publication manual of the
+American Psychological Association} (7th ed.). \doi{10.1037/0000165-000}
 }

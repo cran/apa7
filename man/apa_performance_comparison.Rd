@@ -16,12 +16,12 @@ apa_performance_comparison(
 
 \item{metrics}{performance metrics. If \code{NULL} (default), R2, deltaR2, F, and p for models with an estimated dispersion parameter (e.g., \code{lm}, Gaussian or quasi-family \code{glm}), and R2, deltaR2, Chi2, df, and p for GLMs with a fixed dispersion parameter (binomial, Poisson, negative binomial). Use "all" for all available metrics.}
 
-\item{starred}{columns to star with significant p_values}
+\item{starred}{columns to which significance stars are added (e.g., \code{"Coefficient"} or \code{"p"}). \code{NULL} or \code{NA} for none.}
 
 \item{column_formats}{column_formats object to format columns. If NULL, the default column_formats is used.}
 }
 \value{
-tibble
+\code{apa7_tbl} (tibble)
 }
 \description{
 format model comparison metrics in APA style
@@ -29,11 +29,51 @@ format model comparison metrics in APA style
 \details{
 Nested models are compared with \emph{F} tests (\code{\link[performance:test_wald]{performance::test_wald()}}) unless every model is a GLM with a fixed dispersion parameter, in which case likelihood ratio tests (\code{\link[performance:test_likelihoodratio]{performance::test_likelihoodratio()}}) are used. For GLMs, \code{R2} is the pseudo-\emph{R}^2^ that \code{\link[performance:r2]{performance::r2()}} selects for the model family, and the header names it (e.g., \emph{R}^2^~Tjur~).
 
-Mixed models (\code{lme4::lmer} and \code{lme4::glmer}) are compared with likelihood ratio tests. \code{R2} is the marginal \emph{R}^2^ (variance explained by the fixed effects), and by default the conditional \emph{R}^2^ (fixed and random effects) and its change (\code{R2_conditional}, \code{deltaR2_conditional}) are shown too, because adding random effects changes the conditional but not the marginal \emph{R}^2^.
+Robust regression models fit with \code{robustbase::lmrob} are compared with robust Wald tests (\code{\link[robustbase:anova.lmrob]{robustbase::anova.lmrob()}}), and \code{R2} is the robust \emph{R}^2^; models fit with \code{MASS::rlm} are compared by the robust residual scale, without tests.
+
+Cox proportional hazards models (\code{survival::coxph}) are compared with likelihood ratio tests, and \code{R2} is Nagelkerke's pseudo-\emph{R}^2^. So are beta regression models (\code{betareg::betareg}), with Ferrari and Cribari-Neto's pseudo-\emph{R}^2^. Quantile regression models (\code{quantreg::rq}) are compared by the Koenker-Machado \emph{R}^1^ and \emph{AIC}, without tests.
+
+Parametric survival models (\code{survival::survreg}) are compared like Cox models. Generalized estimating equations (\code{geepack::geeglm}) have no likelihood, so they are compared by QIC and Wald tests of the added terms (from geepack's \code{anova()}).
+
+Mixed models (\code{lme4::lmer}, \code{lme4::glmer}, \code{glmmTMB::glmmTMB}, \code{nlme::lme}, and \code{ordinal::clmm}) are compared with likelihood ratio tests. \code{R2} is the marginal \emph{R}^2^ (variance explained by the fixed effects), and by default the conditional \emph{R}^2^ (fixed and random effects) and its change (\code{R2_conditional}, \code{deltaR2_conditional}) are shown too, because adding random effects changes the conditional but not the marginal \emph{R}^2^.
+
+Nested \code{lavaan} models (e.g., the configural, metric, and scalar models of a measurement invariance analysis) are compared each with the one before it, so they should be listed from the least to the most constrained. Each row shows the fit of the model (any of the metrics of \code{\link[=apa_performance.lavaan]{apa_performance.lavaan()}}), followed, under a "Change from previous model" spanner, by the chi-square difference test from \code{\link[lavaan:lavTestLRT]{lavaan::lavTestLRT()}} (\code{"deltaChi2"}, \code{"deltaChi2_df"}, \code{"p_deltaChi2"}) and the changes in fit indices (\code{"deltaCFI"}, \code{"deltaTLI"}, \code{"deltaRMSEA"}, \code{"deltaSRMR"}), shown with three decimals. The default metrics are \code{"Chi2"}, \code{"Chi2_df"}, \code{"CFI"}, \code{"RMSEA"}, \code{"RMSEA_CI"}, \code{"SRMR"}, \code{"deltaChi2"}, \code{"deltaChi2_df"}, \code{"p_deltaChi2"}, \code{"deltaCFI"}, and \code{"deltaRMSEA"}. With a robust estimator (e.g., MLR or WLSMV), the difference test is scaled (e.g., the Satorra-Bentler scaled difference test), and the changes in fit indices are computed from their robust versions. \code{\link[=apa_note]{apa_note()}} names the difference test. \code{starred} is ignored for \code{lavaan} models.
 }
 \examples{
 m1 <- lm(mpg ~ cyl, data = mtcars)
 m2 <- lm(mpg ~ cyl + wt, data = mtcars)
-apa_performance_comparison(list(`Model 1` =m1, `Model 3` =m2)) |>
+apa_performance_comparison(list(Cylinders = m1, `Cylinders and weight` = m2)) |>
    apa_flextable()
+
+# Measurement invariance across schools
+\donttest{
+if (requireNamespace("lavaan", quietly = TRUE)) {
+  model <- "visual =~ x1 + x2 + x3
+            textual =~ x4 + x5 + x6
+            speed =~ x7 + x8 + x9"
+  hs <- lavaan::HolzingerSwineford1939
+  apa_performance_comparison(
+    Configural = lavaan::cfa(model, data = hs, group = "school"),
+    Metric = lavaan::cfa(model, data = hs, group = "school",
+                         group.equal = "loadings"),
+    Scalar = lavaan::cfa(model, data = hs, group = "school",
+                         group.equal = c("loadings", "intercepts"))
+  )
+}
+}
+}
+\references{
+Satorra, A. (2000). Scaled and adjusted restricted tests in
+multi-sample analysis of moment structures. In R. D. H. Heijmans, D. S. G.
+Pollock, & A. Satorra (Eds.), \emph{Innovations in multivariate statistical
+analysis} (pp. 233--247). Kluwer Academic Publishers.
+\doi{10.1007/978-1-4615-4603-0_17}
+
+Satorra, A., & Bentler, P. M. (2001). A scaled difference chi-square
+test statistic for moment structure analysis. \emph{Psychometrika, 66}(4),
+507--514. \doi{10.1007/BF02296192}
+
+Satorra, A., & Bentler, P. M. (2010). Ensuring positiveness of the
+scaled difference chi-square test statistic. \emph{Psychometrika, 75}(2),
+243--248. \doi{10.1007/s11336-009-9135-y}
 }

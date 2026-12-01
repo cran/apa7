@@ -1,11 +1,10 @@
 ---
 title: "Getting Started with apa7"
 knitr:
-  opts_chunk: 
+  opts_chunk:
     collapse: true
     comment: '#>'
-    dev: "ragg_png"
-format: 
+format:
   html:
     toc: true
 vignette: >
@@ -14,660 +13,272 @@ vignette: >
   %\VignetteEncoding{UTF-8}
 ---
 
-
-# Tables
-
-The apa7 package provides functions to create APA-style tables, including correlation matrices and regression tables. The functions return flextable objects that can be processed further using the [flextable](https://ardata-fr.github.io/flextable-book/) package. Although there are other fantastic packages for creating tables (e.g., [gt](https://gt.rstudio.com/),
-[tinytable](https://vincentarelbundock.github.io/tinytable/), and [kableExtra](https://haozhu233.github.io/kableExtra/)), the [flextable](https://ardata-fr.github.io/flextable-book/) package has the fullest support for the .docx format, which is essential for anyone working in APA style. Thanks to the tireless efforts of David Gohel, flextable can handle almost anything that can be done in a .docx table.
-
-# Load Packages and Set Defaults
-
-```{r setup, include = FALSE}
+```{r}
+#| label: setup
+#| include: false
 library(apa7)
-library(flextable)
-library(ftExtra)
-library(dplyr)
-library(tibble)
-library(tidyr)
-library(stringr)
-library(psych)
-set_flextable_defaults(theme_fun = theme_apa, 
-                       font.family = "Times New Roman", 
-                       text.align = "center", 
-                       table_align = "left")
+apa7_defaults(line_spacing = 1.5)
 ```
 
-```{r setupdisplay}
-<<setup>>
+The apa7 package makes tables in the style of the *Publication Manual of the American Psychological Association* (7th edition). Most of its functions take a fitted model or a data frame and return a finished table: regression coefficients, ANOVA source tables, descriptive statistics, correlations, reliability, factor loadings, marginal means, meta-analyses, and more. It also has functions for formatting numbers and statistics in APA style, in tables and in text.
+
+Because apa7 is built atop the aptly named [flextable](https://ardata-fr.github.io/flextable-book/) package, apa7 tables are easily customized. If the initial output fails to give you exactly what you need, apa7 functions do not box you in. After apa7's initial processing, you can perform additional tweaks to the data before it is converted to a table. After the table is created, you can add any polishing touches (e.g., bolding, borders, and footnotes) using a series of [flextable](https://ardata-fr.github.io/flextable-book/) functions. Thus, apa7 removes most the tedious processing steps one would otherwise need to perform on every table, but allows you to focus on the final finishing touches that tables often need. 
+
+The apa7 package was specifically designed to work with [apaquarto](https://wjschne.github.io/apaquarto/), a Quarto extension that generates APA manuscripts in .docx, .pdf, and .html formats. However, it can be used in whatever context you wish (e.g., in regular Quarto or in R Markdown). Even if you are writing directly in MS Word, each table can be saved to MS Word's .docx format with flextable's `save_as_docx` function.
+
+```{r}
+#| label: setup2
+#| eval: false
+library(apa7)
 ```
 
-# Make Data
-
-Suppose we have a table we want to format. As a raw tibble, it looks like this:
-
-```{r rawdata}
-d <- tibble(
-  Model = paste("Model", c(rep(1,2), rep(2, 3))),
-  Predictor = c(
-    "Constant", "Socioeconomic status", 
-    "Constant", "Socioeconomic status", "Age"),
-  b = c(-4.5, 1.23, 
-        -5.1, 1.45, -.23),
-  beta = c(NA, .24, 
-           NA, .31, .031),
-  t = c(-18.457, 2.345, 
-        -22.457, 2.114, .854),
-  df = c(85,85, 
-         84, 84, 84),
-  p = c(.0001, .0245, 
-        .0001, .0341, .544))
-
-d
-```
-
-# Initial Results with `flextable`
-
-If we use `flextable::flextable` with the `flextable::thema_apa` function as the default theme, we get something close to what we want:
-
-```{r initialflextable}
-set_flextable_defaults(
-  theme_fun = theme_apa, 
-  font.family = "Times New Roman", 
-  text.align = "center",
-  table_align = "left")
-
-flextable(d) 
-```
-
-Unfortunately, the journey from "close to what we want" to "exactly what we want" often requires a series of polishing moves that can take a long time and/or specialized knowledge to get right. Some steps along this path might include:
-
-* Convert `Model` to a row titles (i.e., Model 1, Model 2)
-* Left align the `Predictor` columns
-* Make `Predictor` column wider
-* Negative numbers should have real minus signs (&minus;) instead of hyphens (-).
-* Align numeric columns on decimals.
-* Format p-values and align them on the decimals
-* Remove leading zeroes for `beta` and `p`
-* Italicize statistic headings (e.g., `b` &rarr; *b*)
-
-Of course, there are flextable functions that can do most of these things, but applying them repeatedly is tedious. This is not a criticism of flextable. As general-purpose package for table creation, flextable should not be expected to anticipate the complex rules of specific style guides. The fact that it has the `theme_apa` function is more than generous already.
-
-The `apa_flextable` tries to take care of all of these APA-Style polishing moves with minimal fuss.
-
-# Polished table with `apa_flextable`
-
-```{r apa_flextable}
-apa_flextable(d, row_title_column = Model) 
-```
-
-The row titles can be aligned to the left, center, or right.
-
-```{r centeralign}
-apa_flextable(d, 
-              row_title_column = Model, 
-              row_title_align = "center") 
-```
-
-Without a row_title_column specified, the `Model` column can be vertically merged
-
-```{r vmerge}
-d |>
-  mutate(Model = str_remove(Model, "Model ")) |>
-  apa_flextable() |>
-  merge_v() |>
-  align(j = "Predictor", part = "all") |>
-  align(j = "Model", align = "center") |>
-  valign(j = "Model", valign = "middle") |>
-  surround(i = 2, border.bottom = flextable::fp_border_default()) |>
-  width(width = c(.8, 1.75, rep(.8, 5)))
-```
-
-
-# Conditional Formatting
-
-A common problem with table formatting functions is that they try to do too much in one function, making it difficult to customize the output. Like the entire flextable ecosystem, the `apa_flextable` function is designed to be flexible in terms of its inputs and allows for further customization afterwards.
-
-The `apa_flextable` function returns a flextable object that can be further processed with flextable functions, if needed. For example, suppose we wanted to bold the beta coefficient for the first predictor:
-
-```{r selectivebold}
-apa_flextable(d, row_title_column = Model) |> 
-  bold(i = 3, j = 3)
-```
-
-Some flextable functions that take care of common formatting problems. All of these can be applied to specific column names/positions or row positions. The row positions can be selected conditionally based on data in each row.
-
-```{r flextablefunctions}
-#| echo: false
-tibble::tribble(
-  ~Target,      ~Function,               ~Purpose,
-   "Cell",        "align", "Horizontal alignment",
-   "Cell",           "bg",     "Background color",
-   "Cell", "line_spacing",         "Line spacing",
-   "Cell",      "padding",         "Cell padding",
-   "Cell",       "valign",   "Vertical alignment",
-   "Cell",       "rotate",          "Rotate text",
-   "Cell",     "surround",         "Cell borders",
-   "Cell",        "width",         "Column width",
-   "Text",         "font",          "Font family",
-   "Text",     "fontsize",            "Font size",
-   "Text",       "italic",       "Italicize text",
-   "Text",         "bold",            "Bold text",
-   "Text",        "color",           "Color text",
-   "Text",    "highlight",      "Highlight color"
-  ) |> 
-  arrange(desc(Target), Function) |> 
-  mutate(
-    Function = paste0("[", tagger(Function, "`"), "](https://davidgohel.github.io/flextable/reference/", Function, ".html)"),
-    Target = bold_md(Target)) |> 
-  # as_grouped_data() |> 
-  apa_flextable(row_title_column = Target, 
-                row_title_align = "left",
-                table_width = .5) |> 
-  align()
-```
-
-## Automatic formatting
-
-The `apa_flextable` function formats the headers and columns of any headings it recognizes. This feature can be turned off:
-
-```{r autooff}
-apa_flextable(d, 
-              row_title_column = Model, 
-              auto_format_columns = FALSE)
-```
-
-It is also possible to modify the automatic formatting. For example, suppose we want any column called "Predictor" to be renamed to "Variable" and to make all variables to be upper case (i.e., capital letters). 
-
-The `column_format` function creates an object for a single column. 
-
-```{r collumnformat}
-cf_predictor <- column_format(
-  name = "Predictor", 
-  header = "Variable",
-  latex = "Variable",
-  formatter = stringr::str_to_upper)
-
-cf_predictor
-```
-
-
-
-The `column_formats` function creates a default list of `column_format` objects.
-
-We can also set the rounding accuracy of all columns to .001 instead of the default of .01.
-
-```{r myformats}
-# Make new formatter object with default accuracy of .001
-my_formats <- column_formats(accuracy = .001)
-
-# Add Predictor column formatter
-my_formats$Predictor <- cf_predictor
-
-# Remove formatter for beta column
-my_formats$beta <- NULL
-
-apa_flextable(d, 
-              row_title_column = Model, 
-              column_formats = my_formats)
-```
-
-The `my_formats` object is a list of `column_format` objects. Each column_format object can specify the name, header, formatter, and other options for a column. The `column_formats` function creates a list of column_format objects with default settings that can be modified as needed.
-
-```{r formattibble}
-my_formats@get_tibble |> 
-  select(-formatter) |>
-  dplyr::arrange(name, .locale = "en") |> 
-  apa_flextable(markdown_body = F)
-```
-The `apa_flextable` function performs a number of formatting operations on the data before and after the data are sent to `flextable`. Roughly speaking, `apa_flextable`, by default, performs these operations.
-
-1. Add space between adjacent column spanners.
-2. Apply `as_grouped_data` and restructure row titles, if `row_title` is specified.
-3. Format data with `apa_format_columns` if `auto_format_columns = TRUE`
-4. Separate headers into multiple rows if `separate_headers = TRUE`
-5. Apply `flextable`
-6. Apply `surround` to make borders to separate row groups, if any.
-7. Apply `apa_style` To style table and convert markdown if `apa_style = TRUE`
-8. Apply `pretty_widths` if `pretty_widths = TRUE`
-
-For the intrepid, these steps can be applied sequentially without `apa_flextable`. Here is what that might look like (column spanners added for illustration, not because the table needs them).
-
-```{r intrepid}
-d |> 
-  # Create column spanners
-  rename_with(.cols = c(b, beta), 
-              \(x) paste0("Coefficients_", x)) |> 
-  rename_with(.cols = c(t, df, p), 
-              .fn = \(x) paste0("Significance Test_", x)) |>
-  # Step 1: Space between column spanners
-  add_break_columns(ends_with("beta")) |> 
-  # Step 2: Make row titles
-  flextable::as_grouped_data("Model") |> 
-  mutate(row_title = Model, .before = 1) |>
-  fill(Model) |>
-  # Step 3: Format data
-  apa_format_columns() %>% 
-  # Step 4: Convert to flextable
-  flextable(col_keys = colnames(
-    select(., -Model, -row_title))) |> 
-  mk_par(i = ~ !is.na(row_title), 
-         value = as_paragraph(row_title)) |>
-  merge_h(i = ~ !is.na(row_title)) |>
-  # Step 5: Separate headers into column spanners and deckered heads
-  flextable::separate_header() |>  
-  # Step 6: Make borders between row groups
-  surround(
-    i = ~ !is.na(row_title),
-    border.top = list(
-      color = "gray20",
-      style = "solid",
-      width = 1
-    )
-  ) |> 
-  # Step 7: Style table and convert markdown
-  apa_style() |> 
-  align(j = 1, i = ~is.na(row_title)) |> 
-  align(i = ~!is.na(row_title), align = "center") |> 
-  # Step 8: Pretty widths
-  pretty_widths() 
-```
-
-
-# Helper functions
-
-## Break columns
-
-Groups of related variables can be separated by adding break columns. Here we take the `diamonds` data set and calculate the means and standard deviations of several variables, separated by `Cut` 
-
-```{r diamonds}
-d_diamonds <- ggplot2::diamonds %>% 
-  select(cut, carat, depth, table) %>% 
-  arrange(cut) %>% 
-  rename_with(str_to_title) %>% 
-  pivot_longer(where(is.numeric), names_to = "Variable") %>% 
-  summarise(
-    M = mean(value, na.rm = TRUE),
-    SD = sd(value, na.rm = TRUE),
-    .by = c(Variable, Cut)) %>% 
-  pivot_longer(c(M, SD)) %>% 
-  unite(Variable, Variable, name) %>%
-  pivot_wider(names_from = Variable) 
-d_diamonds
-```
-
-The `apa_flextable` function, by default, assumes that separated headers are desired when column names have underscores. Under the hood, it calls `flextable::separate_header` and inserts interior borders. This feature can be turned off by setting `separate_headers = FALSE`.
-
-```{r flexdiamonds}
-apa_flextable(d_diamonds)
-```
-
-By default, small blank columns are inserted between column spanner groups. If you want to insert them yourself, the `add_break_columns` function insert break columns before or after any variable. As input, it can take any quoted or unquoted variable name, or any [tidyselect function](https://tidyselect.r-lib.org/reference/index.html) (e.g., `starts_with`, `ends_with`, `contains`,`where`, `everything).
-
-We can insert breaks after `Carat_SD` and `Depth_SD` directly like so:
-
-```{r breakdiamonds}
-d_diamonds |> 
-  add_break_columns(Carat_SD, Depth_SD)
-```
-
-Alternately, we can add a break column after each variable ending with "SD" except for the last one. The `apa_flextable` function knows to treat any column beginning with `apa7breakcolumn` as a break column.
-
-```{r breakflexdiamonds}
-d_diamonds |> 
-  add_break_columns(ends_with("SD"), 
-                    omit_last = TRUE) |> 
-  apa_flextable()
-```
-
-## Column Spanners and Deckered Heads
-
-The flextable package has functions like [`add_header_row`](https://davidgohel.github.io/flextable/reference/add_header_row.html) and [`add_header`](https://davidgohel.github.io/flextable/reference/add_header.html) for adding header rows after a flextable has been made. It also has the [`separate_headers`](https://davidgohel.github.io/flextable/reference/set_header_labels.html) function for creating header rows from the variable names. Both approaches are needed at times, but I like using  `separate_headers` because it is usually easier to manipulate the column names before the table is made than it is afterwards.
-
-By default, `separate_headers` converts names with underscores into column spanners (header labels that span multiple columns, usually at higher rows in the header) and deckered heads (single-column labels under the column spanners). Each underscore separates labels in separate header rows.
-
-One can make column spanner labels by hand, with custom functions, or with the `column_spanner` function. It adds the same spanner label to multiple columns, using quoted or unquoted variable names (combined in a vector with `c`) or tidyselect functions like `starts_with`, `ends_with`, or `contains`. Any selected variables will be relocated after the first selected variable, in the order selected. The relocation can be prevented by setting `relocate = FALSE`.
-
-```{r columnspanners}
-d |> 
-  column_spanner_label("Significance test", c(t,df,p)) |> 
-  column_spanner_label("Coefficients", starts_with("b")) |> 
-  apa_flextable(row_title_column = Model)
-```
-## Decimal/Character alignment
-
-The `align_chr` function does three things:
-
-1. Rounds to a desired accuracy (default = .01) via `scales:number`
-2. Replaces minus signs with a true text minus sign via `signs::signs`
-3. Pads numbers (via `apa7::num_pad`) with figure spaces (`\u2007`) on both sides of the decimal (or any other character) so that all numbers in the column have the same width.
-
-```{r alighchr}
-tibble(x = align_chr(c(2.431, -0.4, -10, 101))) |> 
-  apa_flextable(table_width = .2) |> 
-  align(align = "center")
-```
-
-Trailing zeros can be dropped, and leading zeros can be trimmed.
-
-```{r zeroes}
-tibble(x = align_chr(c(2.431, -0.4, -10, 101),
-                     drop0trailing = TRUE,
-                     trim_leading_zeros = TRUE)) |>
-  apa_flextable(table_width = .2) |>
-  align(align = "center")
-```
-
-## Hanging indent
-
-The `hanging_indent` function is a hack, but a necessary one. Sometimes we need paragraphs to be indented in one way or another, and flextable does not have exactly what we need. So `hanging_indent` splits the text (via `stringr::str_wrap`) and indents it as specified with figure spaces `\u2007`.
-
-```{r quotetable}
-d_quote <- tibble(
-  Quote = c(
-    "Believe those who are seeking the truth. Doubt those who find it.",
-    "Resentment is like drinking poison and waiting for the other person to die.",
-    "What you read when you don’t have to, determines what you will be when you can’t help it.",
-    "Advice is what we ask for when we already know the answer but wish we didn’t.",
-    "Do not ask whether a statement is true until you know what it means.",
-    "Tact is the art of making a point without making an enemy.",
-    "Short cuts make long delays.",
-    "The price one pays for pursuing any profession or calling is an intimate knowledge of its ugly side.",
-    "There is a stubbornness about me that never can bear to be frightened at the will of others. My courage always rises at every attempt to intimidate me.",
-    "There is a crack in everything, that’s how the light gets in.",
-    "If you choose to dig a rather deep hole, someday you will have no choice but to keep on digging, even with tears.",
-    "We long for self-confidence, till we look at the people who have it.",
-    "Writing is a way to end up thinking something you couldn’t have started out thinking.",
-    "A little inaccuracy sometimes saves tons of explanation.",
-    "Each snowflake in an avalanche pleads not guilty.",
-    "What I write is smarter than I am. Because I can rewrite it."
-  ),
-  Attribution = c(
-    "Andre Gide",
-    "Carrie Fisher",
-    "Charles Francis Potter",
-    "Erica Jong",
-    "Errett Bishop",
-    "Howard W. Newton",
-    "J.R.R. Tolkien",
-    "James Baldwin",
-    "Jane Austin",
-    "Leonard Cohen",
-    "Liyun Chen",
-    "Mignon McLaughlin",
-    "Peter Elbow",
-    "Saki",
-    "Stanislaw J. Lec",
-    "Susan Sontag"
+# Example: Report a Regression Analysis
+
+The `sat.act` data set in the psych package has the self-reported ACT and SAT scores of 700 people. Give the variables names that will read well in a table, and keep the people with all of their scores:
+
+```{r}
+#| label: data
+d_sat <- psych::sat.act |>
+  na.omit() |>
+  dplyr::transmute(
+    Gender = factor(gender, levels = 1:2, labels = c("Men", "Women")),
+    Age = age,
+    ACT,
+    Verbal = SATV,
+    Quantitative = SATQ
   )
-) |> 
-  arrange(nchar(Quote))
-
-d_quote |> 
-  mutate(Quote = hanging_indent(Quote, width = 55, indent = 5)) |> 
-  apa_flextable() |>  
-  align(j = "Attribution", part = "all") |> 
-  width(width = c(4.5, 2))
 ```
 
-## Creating a numbered list
+Fit a model as you usually would, and pass it to `apa_parameters`. Here, ACT scores are predicted from SAT Verbal and SAT Quantitative scores:
 
-```{r numberedlist}
-d_quote |> 
-  add_list_column(Quote) |> 
-  apa_flextable() |> 
-  align(j = "Attribution", part = "all") |>
-  width(width = c(.3, 4.2, 2))
+```{r}
+#| label: first-table
+fit <- lm(ACT ~ Verbal + Quantitative, data = d_sat)
+apa_parameters(fit)
 ```
 
-It is also possible to make the list lettered (upper or lowercase) or with Roman numerals (upper or lowercase). Set the `type` argument to "A", "a", "I", or "i".
+In a Quarto or R Markdown document, the result is displayed as an APA-style table. In the console, it prints as a tibble, so you can look at it or change it with dplyr functions before it is displayed. For example, you might want to use `filter` to drop rows or `mutate` to customize the display of a one or more variables.
 
-```{r letterlist}
-d_quote |> 
-  add_list_column(Quote, type = "A", sep = ") ") |> 
-  apa_flextable() |> 
-  align(j = "Attribution", part = "all") |>
-  width(width = c(.3, 4.2, 2))
+To customize the table, or to save it to a Word file, pass it to `apa_flextable`, which returns a flextable. Any flextable function can change it further (e.g., `flextable::bold` can selectively bold cells):
+
+```{r}
+#| label: first-flextable
+apa_parameters(fit) |>
+  apa_flextable(font_size = 10, table_width = .6) 
 ```
 
+# Table Notes
 
-## Stars
+Every table records how it was made, and `apa_note` turns that record into the text of a table note: what the abbreviations stand for, which tests were used, how *p*-values were adjusted, and what the stars mean.
 
-When data is supplied to `apa_flextable`, any variable that ends with `apa7starcolumn` will be left aligned, and the variable to its immediate left will be right aligned. Here we convert the `p` column to stars, placing `baba7starcolumn` after column `b`.
-
-```{r addstar}
-d_star <- tibble(
-  Predictor = c("Constant", "Socioeconomic status"),
-  b = c(.45,.55),
-  p = c(.02, .0002)) |> 
-  add_star_column(b, p = p) 
-
-d_star
-
-apa_flextable(d_star)
+```{r}
+#| label: note
+apa_parameters(fit, starred = "p") |>
+  apa_note()
 ```
 
-Suppose that the stars are already appended to some numbers. We can separate them into a new `apa7starcolumn` using `separate_star_column`. 
+`apa_flextable(note = TRUE)` puts the note below the table:
 
-```{r separatestarcolumn}
-d_star <- tibble(Predictor = c("Constant", "Socioeconomic status"),
-                 b = c("1.10***", "2.32*"),
-                 beta = c(NA, .34)) |> 
-  separate_star_column(b)
-
-d_star
-
-apa_flextable(d_star)
+```{r}
+#| label: note-flextable
+apa_parameters(fit, starred = "p") |>
+  apa_flextable(note = TRUE)
 ```
 
-# APA format with full control
+When using [apaquarto](https://wjschne.github.io/apaquarto/), put the note in the `apa-note` chunk option instead, as described in the [table notes section of the regression article](https://wjschne.github.io/apa7/articles/regression.html#table-notes). Some notes cite the articles that describe a method; `apa7_write_bib` writes their references so that the citations appear in your reference list (see [citations in notes](https://wjschne.github.io/apa7/articles/regression.html#citations-in-notes)).
 
-Sometimes you want a table to be particular way, and no package can anticipate the exact structure and formatting required. With a combination of tidyverse,  flextable, and apa7 functions, it is possible to get flextable to output almost any kind of APA table you need.
+# A Tour of the Table Functions
 
-Here I would like the unstandardized and standardized regression coefficients with the two models side by side. I want the p-values converted to stars and appended to the unstandardized coefficients.
+Each family of tables has an article with examples and options.
 
-```{r fullcontrol}
-d |> 
-  # # decimal align b and append p-value stars
-  mutate(b = paste0(
-    align_chr(b), 
-    p2stars(p))) |> 
-  # deselect t, df, and p
-  select(-c(t,df, p)) |> 
-  # restructure data
-  pivot_wider_name_first(names_from = Model, 
-                      values_from = c(b, beta)) |> 
-  # convert to flextable
-  apa_flextable() |> 
-  # add footnotes
-  add_footer_lines(
-    values = as_paragraph_md(
-      c(paste(
-        "*Note*. *b* = unstandardized regression coefficient.",
-        "&beta; = standardized regression coefficient."),
-        apa_p_star_note()))) |>  
-  # align footnote
-  align(part = "footer", align = "left") |> 
-  # Make column widths even
-  width(width = c(2.05, 1.1, 1.1, .05, 1.1, 1.1))
+| Analysis | Functions | Article |
+|:-----------------------|:-----------------------|:-----------------------|
+| Regression (linear, logistic, count, ordinal, multinomial) | `apa_parameters`, `apa_performance`, `apa_performance_comparison`, `apa_collinearity` | [Regression](https://wjschne.github.io/apa7/articles/regression.html) |
+| Multilevel models (lme4, glmmTMB, nlme) | `apa_parameters`, `apa_performance` | [Multilevel models](https://wjschne.github.io/apa7/articles/multilevel.html) |
+| ANOVA | `apa_anova` | [ANOVA](https://wjschne.github.io/apa7/articles/anova.html) |
+| Marginal means, contrasts, simple slopes | `apa_means`, `apa_contrasts`, `apa_slopes` | [Marginal means](https://wjschne.github.io/apa7/articles/marginal-means.html) |
+| *t* tests, Wilcoxon tests, correlation tests, chi-square tests | `apa_htest` | [Hypothesis tests](https://wjschne.github.io/apa7/articles/htest.html) |
+| Descriptive statistics ("Table 1") | `apa_descriptives` | [Descriptive statistics](https://wjschne.github.io/apa7/articles/descriptives.html) |
+| Correlation matrices | `apa_cor` | [Correlations](https://wjschne.github.io/apa7/articles/correlations.html) |
+| Contingency tables | `apa_chisq` | [Contingency tables](https://wjschne.github.io/apa7/articles/chisquare.html) |
+| Reliability and item analysis | `apa_reliability` | [Reliability](https://wjschne.github.io/apa7/articles/reliability.html) |
+| Factor analysis | `apa_loadings`, `apa_factor_cor` | [Factor analysis](https://wjschne.github.io/apa7/articles/factor-analysis.html) |
+| Structural equation models (lavaan) | `apa_parameters`, `apa_performance`, `apa_loadings` | [Structural equation models](https://wjschne.github.io/apa7/articles/lavaan.html) |
+| Meta-analysis (metafor) | `apa_parameters`, `apa_performance`, `apa_publication_bias` | [Meta-analysis](https://wjschne.github.io/apa7/articles/meta-analysis.html) |
+| Any data frame | `apa_flextable` and helpers | [Building tables by hand](https://wjschne.github.io/apa7/articles/summarize.html) |
+
+Here are a few more. A descriptive statistics table, with a column for each group:
+
+```{r}
+#| label: tour-descriptives
+apa_descriptives(d_sat, by = Gender)
 ```
 
+A correlation matrix, with means and standard deviations:
 
-# Specialized tables
-
-## Regression
-
-Single model (via `parameters::parameters`)
-
-```{r apaparameters}
-fit <- lm(price ~ carat, data = ggplot2::diamonds) 
-
-fit |> 
-  apa_parameters() |> 
-  apa_flextable()
+```{r}
+#| label: tour-cor
+apa_cor(d_sat[, c("Age", "ACT", "Verbal", "Quantitative")])
 ```
 
-Performance (via `performance:performance`)
+A list of nested models gives one table, with *R*^2^ and its change in rows below each model:
 
-By default, just `R2` (Coefficient of variation) and `Sigma` (standard error of the estimate) are displayed.
-
-```{r apaperformance}
-apa_performance(fit) |> 
-  apa_flextable()
+```{r}
+#| label: tour-list
+apa_parameters(list(
+  lm(ACT ~ Verbal, data = d_sat),
+  lm(ACT ~ Verbal + Quantitative, data = d_sat)
+))
 ```
 
-One can request additional metrics (from `AIC`, `AICc`, `BIC`, `R2`, `R2_adjusted`, `RMSE`, and `Sigma`):
+# APA Style Outside of Tables
 
-```{r metrics}
-apa_performance(fit, metrics = c("R2", "Sigma", "AIC", "BIC")) |>
-  apa_flextable()
+apa7's formatting functions are useful in text, too, especially in inline R code (e.g., `` `r knitr::inline_expr("apa_p(.0004, inline = TRUE)")` ``).
+
+*p*-values have no leading zero, and very small ones are written as "\<.001" in tables (and "*p* \< .001" in text):
+
+```{r}
+#| label: apa-p
+apa_p(c(.0004, .0312, .5))
+apa_p(.0312, inline = TRUE)
 ```
 
-One can request them all: 
+`p2stars` converts *p*-values to stars, and `apa_p_star_note` writes the note that explains them:
 
-```{r allmetrics}
-apa_performance(fit, metrics = "all") |> 
-  apa_flextable() 
+```{r}
+#| label: stars
+p2stars(c(.0004, .0312, .5))
+apa_p_star_note()
 ```
 
+`align_chr` rounds numbers, replaces hyphens with true minus signs, and pads the numbers so that they line up on their decimals in a table column. `sci_md` writes very large or very small numbers in scientific notation:
 
-
-Multiple models in a list 
-
-```{r fit3}
-fit_3 <- list(
-  lm(price ~ cut, data = ggplot2::diamonds),
-  lm(price ~ cut + table, data = ggplot2::diamonds),
-  lm(price ~ cut + table + carat, data = ggplot2::diamonds)
-)
-
-fit_3 |> 
-  apa_parameters(performance_parameters = NULL) |>
-  apa_flextable(row_title_column = Model, 
-                row_title_align = "center")
+```{r}
+#| label: numbers
+align_chr(c(2.431, -0.4, -10))
+sci_md(c(123251, 0.00045, 12.3))
 ```
 
-Performance comparison (via `performance::compare_performance`)
+The markdown helpers write italics, bold, subscripts, and superscripts, which apa7 tables and Quarto documents display:
 
-Available metrics: `AIC`, `AIC_wt`, `AICc`, `AICc_wt`, `BIC`, `BIC_wt`, `deltaR2`, `F`, `p`, `R2`, `R2_adjusted`, `RMSE`, and `Sigma`
-
-```{r comparison}
-fit_3 |> 
-  apa_performance_comparison() |> 
-  apa_flextable()
+```{r}
+#| label: markdown
+italic_md("M")
+paste0("*R*", superscript_md("2"), subscript_md("adj"))
 ```
 
-## Correlation
+# Defaults
 
-```{r correlation}
-ggplot2::diamonds |>
-  select(
-    Table = table,
-    Caret = carat,
-    Length = x,
-    Width = y ,
-    Depth = z
-  ) |>
-  apa_cor() 
+`apa7_defaults` sets options for all tables, such as the rounding accuracy, the font and its size, the line spacing, the label of the intercept, and the width of the page that tables fill (6.5 inches, the text width of letter-size paper with 1-inch margins, unless changed to another width in inches or to a paper size such as `"a4"`):
+
+```{r}
+#| label: defaults
+#| eval: false
+apa7_defaults(accuracy = .001, 
+              font_family = "Arial",
+              font_size = 11,
+              line_spacing = 1,
+              intercept_text = "Intercept",
+              width_aware_padding = FALSE,
+              page_width = "a4", 
+              print = "tibble",
+              citations = "keys"
+              )
+
+# Back to the defaults
+apa7_defaults(reset = TRUE)
 ```
 
-## Cross-tabulation with Chi-square Test of Independence
+Each of these settings is also an R option
 
-```{r chidiamons}
-ggplot2::diamonds |> 
-  select(Cut = cut, Color = color ) |> 
-  apa_chisq()
+| Argument            | Option                   | Default           |
+|:--------------------|:-------------------------|:------------------|
+| accuracy            | apa7.accuracy            | .01               |
+| font_family         | apa7.font_family         | "Times New Roman" |
+| font_size           | apa7.font_size           | 12                |
+| line_spacing        | apa7.line_spacing        | 2                 |
+| intercept_text      | apa7.intercept_text      | "Constant"        |
+| width_aware_padding | apa7.width_aware_padding | TRUE              |
+| page_width          | apa7.page_width          | 6.5               |
+| landscape_width     | apa7.landscape_width     | NA                |
+| column_width        | apa7.column_width        | NA                |
+| table_width         | apa7.table_width         | 1                 |
+| print               | apa7.print               | "auto"            |
+| citations           | apa7.citations           | "auto"            |
+
+For example, to set the default font family:
+
+```{r}
+#| label: fontdefault
+#| eval: false
+
+options(apa7.font_family = "Arial")
 ```
 
-It is not a bad table for so little effort, but the pattern is not easily visible. A plot reveals the direction of the effect such that stones with better cuts tend to have less color.
+# Table Widths
 
-```{r ggdiamonds}
-#| fig-width: 8
-#| fig-height: 8
-library(ggplot2)
-ggplot2::diamonds |>
-  select(Cut = cut, Color = color) |>
-  count(Cut, Color) |>
-  mutate(p = scales::percent(n / sum(n), accuracy = .1), .by = Cut) |>
-  ggplot(aes(Cut, n, fill = Color)) +
-  geom_col(position = position_fill(),
-           alpha = .6,
-           width = .96) +
-  geom_text(
-    aes(label = paste0(p, " (", n, ")")),
-    position = position_fill(vjust = .5),
-    size.unit = "pt",
-    size = 14 * .8,
-    color = "gray10"
-  ) +
-  theme_minimal(base_family = "Roboto Condensed", base_size = 14) +
-  scale_y_continuous(
-    "Cumulative Proportion",
-    expand = expansion(c(0, .025)),
-    labels = \(x) scales::percent(x, accuracy = 1)
-  ) +
-  scale_x_discrete(expand = expansion()) +
-  theme(panel.grid.major.x = element_blank())
+A manuscript can have tables of three widths: the text area of a portrait page, the text area of a landscape page, and one column of a two-column page. Every apa7 function that makes a table has a `table_width` argument that can name any of them:
+
+```{r}
+#| label: table-widths
+#| eval: false
+apa_flextable(apa_parameters(fit), table_width = "page")      # 6.5 in (the default)
+apa_flextable(apa_parameters(fit), table_width = "landscape") # 9 in
+apa_flextable(apa_parameters(fit), table_width = "column")    # 3.36 in
 ```
 
-## Factor Analysis
+The widths in the comments are for letter-size paper. They follow the `page_width` setting: with `apa7_defaults(page_width = "a4")`, they are 6.27, 9.69, and 3.25 inches. A landscape page's text width is the paper's height less 1-inch margins, and a column's width is that of a column in apaquarto's two-column journal mode (`documentmode: jou`), which has 0.75-inch side margins and a gutter of 4% of the text width between the columns. To set either one yourself, use the `landscape_width` and `column_width` arguments of `apa7_defaults` (in inches).
 
-```{r fa}
-# Get variable names
-rename_items <- psych::bfi.dictionary |>
-  tibble::rownames_to_column("variable") |> 
-  mutate(Item = str_remove(Item, "\\.$")) |> 
-  select(Item, variable) |> 
-  deframe()
+A table can also be a proportion of one of these widths, or have a width in inches, centimeters, or millimeters:
 
-# Make data
-d <- psych::bfi |> 
-  select(-gender:-age) |> 
-  rename(any_of(rename_items))
+| `table_width`          | Width                                            |
+|:-----------------------|:-------------------------------------------------|
+| `1`                    | The default width (the portrait page, unless changed) |
+| `.5`                   | Half the default width                           |
+| `"page"` or `"portrait"` | The text area of a portrait page              |
+| `"landscape"`          | The text area of a landscape page                |
+| `"column"`             | One column of a two-column page                  |
+| `c(landscape = .8)`    | 80% of the landscape width                       |
+| `c(cm = 10)`           | 10 centimeters (also `inches` and `mm`)          |
+| `0`                    | Only as wide as the contents                     |
 
-# Analysis
-fit <- fa(d, nfactors = 5, fm = "pa")
+## One Table at a Time
 
-# Factor names, in the order the factors appear in the table
-big5 <- c("Neuroticism",
-          "Extraversion",
-          "Conscientiousness",
-          "Agreeableness",
-          "Openness")
+In a Quarto document, the width of one table can be set in its code chunk with the `apa7-width` option, so that a table printed automatically (without `apa_flextable`) gets that width, and no other table is affected:
 
-# Make table
-apa_loadings(fit,
-             factor_names = big5,
-             format_variable_names = FALSE)
+````markdown
+```{{r}}
+#| label: tbl-landscape
+#| apa7-width: landscape
+apa_parameters(fit)
+```
+````
+
+A named number is written as a YAML map (e.g., `#| apa7-width: {landscape: .8}`). In R Markdown, the option is `apa7.width` (e.g., `{r, apa7.width = "landscape"}`). A `table_width` given to a function overrides the chunk option.
+
+## Widths From the Document
+
+You may not need to set any widths at all. When `page_width` and `table_width` are not set with `apa7_defaults`, apa7 reads them from the document being rendered: its `papersize` (e.g., `papersize: a4`) sets the paper, and [apaquarto](https://wjschne.github.io/apaquarto/)'s `documentmode` sets the margins. In journal mode (`documentmode: jou`), which sets the text in two columns with 0.75-inch margins, every table is as wide as a column unless it asks for another width, and a table in a chunk with `apa-twocolumn: true` spans both columns.
+
+## Two-Column Documents
+
+In a two-column document that is not in apaquarto's journal mode, make the column the default width for every table:
+
+```{r}
+#| label: two-column
+#| eval: false
+apa7_defaults(table_width = "column")
 ```
 
-`apa_loadings` returns a tibble that is rendered as a flextable in Quarto and R Markdown documents. Loadings smaller than `min_loading` (default .20) are blank, and the rows are sorted so that items are grouped by the factor with their largest loading. The `factor_names` argument relabels the factors in the order they appear in the table (psych orders factors by the variance they explain). A named vector such as `c(PA1 = "Neuroticism")` also works, but be careful with it: after an oblimin rotation, the labels psych gives the factors (PA1, PA2, ...) can change from one run to the next even when the solution is the same, so check the table each time. Because the bfi item text is already in sentence case, `format_variable_names = FALSE` keeps it as it is.
+Proportions are then proportions of the column (e.g., `table_width = .5` is half a column). A table that spans both columns, which apaquarto makes with the `apa-twocolumn: true` chunk option, is as wide as the page without any other setting.
 
-Optional columns show communalities (`communality`), uniquenesses (`uniqueness`), and complexity (`complexity`). With `variance = TRUE`, rows for the sum of squared loadings and the proportion of variance explained by each factor are added at the bottom.
+# Writing a Paper with apaquarto
 
-```{r fa-variance}
-apa_loadings(fit,
-             factor_names = big5,
-             format_variable_names = FALSE,
-             min_loading = .3,
-             communality = TRUE,
-             variance = TRUE)
+[apaquarto](https://wjschne.github.io/apaquarto/) is a Quarto extension that formats a whole document in APA style, with the title page, headings, citations, references, and figures and tables in their proper places, and renders it to Word, HTML, PDF, or Typst. `install_apaquarto` installs it in the current project, and `make_apaquarto` opens an app that writes a new document for you:
+
+```{r}
+#| label: apaquarto
+#| eval: false
+install_apaquarto()
+make_apaquarto()
 ```
-
-The default oblimin rotation lets the factors correlate. `apa_factor_cor` makes a table of the factor correlations, with the factors in the same order as in `apa_loadings`.
-
-```{r fa-cor}
-apa_factor_cor(fit, factor_names = big5)
-```
-
-`apa_loadings` and `apa_factor_cor` also work with principal components from `psych::principal`.
-
-```{r pca}
-principal(d, nfactors = 5, rotate = "varimax") |>
-  apa_loadings(format_variable_names = FALSE, min_loading = .3)
-```
-
-
-# Limitations
-
-By default, `apa_flextable` calls `ftExtra:col_format_md` on the entire table. This makes formatting easy and consistent, but the process is a little slow. It is not so bad with only a few tables, but a document with many tables can take a while to render. If possible, setting `markdown = FALSE` will speed things up, if needed. It is possible to prevent markdown formatting selectively with `markdown_body = FALSE` or `markdown_header`. I usually just live with it or cache code chunks with finished tables so that I do not have to wait every time I render the document.
-

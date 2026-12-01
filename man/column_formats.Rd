@@ -7,30 +7,53 @@
 column_formats(
   .data = NULL,
   accuracy = NULL,
-  intercept_text = NULL,
-  starred_columns = character(0),
-  variable_labels = character(0),
-  custom_columns = NULL
+  labels = character(0),
+  custom_columns = NULL,
+  variable_labels,
+  intercept_text,
+  starred_columns
 )
 }
 \arguments{
 \item{.data}{list of \code{column_format} objects}
 
-\item{accuracy}{numeric (passed to scales::number)}
+\item{accuracy}{rounding accuracy of the formatters (e.g., \code{.01} for two decimals). If \code{NULL} (default), the \code{accuracy} set with \code{\link[=apa7_defaults]{apa7_defaults()}}.}
 
-\item{intercept_text}{describe intercept}
+\item{labels}{named character vector of variable labels, named by the
+variables (e.g., \code{c(parental_income = "Parental Income", n_siblings = "Number of Siblings")}), as in \code{\link[=apa_descriptives]{apa_descriptives()}} and \code{\link[=apa_chisq]{apa_chisq()}}.
+Reserved for a future version, in which these labels will be the
+default \code{labels} of every table function. For now, they are stored in
+the \code{labels} property, and no table function uses them; pass \code{labels}
+to \code{\link[=apa_descriptives]{apa_descriptives()}} or \code{\link[=apa_chisq]{apa_chisq()}} instead.}
 
-\item{starred_columns}{which columns get p-value stars}
+\item{custom_columns}{named list of \code{\link[=column_format]{column_format()}} objects that are added, or that replace the formats of the same name}
 
-\item{variable_labels}{named vector of variable names (with vector names as labels). For example, c(\verb{Parental Income} = "parental_income", \verb{Number of Siblings} = "n_siblings")}
+\item{variable_labels}{deprecated; use \code{labels}, with the variables as the
+names and the labels as the values}
 
-\item{custom_columns}{named list of column_formats to add or replace existing columns}
+\item{intercept_text, starred_columns}{deprecated, and never used. Set the
+label of the intercept row for all tables with
+\code{apa7_defaults(intercept_text = )}, and the columns that get stars with
+the \code{starred} argument of each table function.}
 }
 \value{
 column_formats
 }
 \description{
 Returns an S7 object that contains a list of \code{column_format} objects that can be used to format parameters in APA style.
+}
+\details{
+Each \code{\link[=column_format]{column_format()}} in the list is named by the column it formats.
+Formats are read, added, replaced, and removed with \code{$} (e.g.,
+\code{my_formats$beta}, \code{my_formats$Predictor <- column_format("Predictor")}, or
+\code{my_formats$beta <- NULL}), and the properties of a single format are read
+and changed with \code{@} (e.g., \code{my_formats$p@header}). The \code{get_} properties
+listed under Slots return the names, headers, formatters, and so on of all
+the formats at once (e.g., \code{my_formats@get_tibble}).
+
+Use the object with the \code{column_formats} argument of \code{\link[=apa_flextable]{apa_flextable()}},
+\code{\link[=apa_format_columns]{apa_format_columns()}}, and the table functions, or set it for every table
+with \code{apa7_defaults(column_formats = my_formats)}.
 }
 \section{Slots}{
 
@@ -53,7 +76,7 @@ Returns an S7 object that contains a list of \code{column_format} objects that c
 }}
 
 \examples{
-my_formatter <- column_formats()
-my_formatter$Coefficient@formatter <- \(x) round(x, 2)
-my_formatter$Coefficient@formatter(2.214)
+my_formats <- column_formats()
+my_formats$Coefficient@formatter <- \(x) round(x, 2)
+my_formats$Coefficient@formatter(2.214)
 }

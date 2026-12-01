@@ -263,7 +263,7 @@ test_that("methods for column_format", {
   expect_equal(class(my_formatter@get_header_rename_latex), "character")
   expect_error(
     column_formats(custom_columns = c(4)),
-    "custom_columns must be a named list"
+    "must be a named list"
   )
   expect_no_error(
     column_formats(
@@ -321,7 +321,7 @@ test_that("apa_format_columns", {
     column_formats = cf,
     no_format_columns = "p"
   )
-  expect_equal(colnames(d1), c("95% CI", "*t*", "*p*"))
+  expect_equal(colnames(d1), c("95% CI", "*t*(45)", "*p*"))
   cf$t@latex <- "t"
   d2 <- apa_format_columns(
     d,
@@ -331,5 +331,214 @@ test_that("apa_format_columns", {
     rename_headers = TRUE
   )
 
-  expect_equal(colnames(d2), c("95% CI", "t", "$p$"))
+  expect_equal(colnames(d2), c("95% CI", "t(45)", "$p$"))
+})
+
+test_that("simple settings are R options, which apa7_defaults() sets", {
+  withr::defer(apa7_defaults(reset = TRUE))
+  apa7_defaults(reset = TRUE)
+  expect_true(bindingIsActive("accuracy", apa7:::the))
+
+  # Options set directly (e.g., in .Rprofile) are used
+  withr::local_options(apa7.page_width = "a4", apa7.intercept_text = "Intercept")
+  expect_equal(apa7:::the$page_width, 210 / 25.4 - 2)
+  expect_equal(apa7:::the$intercept_text, "Intercept")
+  expect_equal(apa_parameters(lm(mpg ~ wt, data = mtcars))$Variable[1], "Intercept")
+
+  # apa7_defaults() writes the options
+  apa7_defaults(page_width = 6, print = "tibble", citations = "text", font_family = "Arial")
+  expect_equal(getOption("apa7.page_width"), 6)
+  expect_equal(getOption("apa7.print"), "tibble")
+  expect_equal(getOption("apa7.citations"), "text")
+  expect_equal(apa7:::the$font_family, "Arial")
+
+  # reset removes them, so the package defaults apply
+  apa7_defaults(reset = TRUE)
+  expect_null(getOption("apa7.page_width"))
+  expect_null(getOption("apa7.print"))
+  expect_equal(apa7:::the$page_width, 6.5)
+  expect_equal(apa7:::the$font_family, "Times New Roman")
+  expect_identical(apa7:::the$pvalue_formatter, apa7:::default_pvalue_formatter)
+})
+
+test_that("apa7_defaults() returns the previous values, which restore them", {
+  withr::defer(apa7_defaults(reset = TRUE))
+  apa7_defaults(reset = TRUE)
+  old <- apa7_defaults(accuracy = .001, page_width = "a4", print = "flextable")
+  expect_equal(old, list(accuracy = .01, page_width = 6.5, print = "auto"))
+  expect_equal(apa7:::the$accuracy, .001)
+
+  second <- apa7_defaults(page_width = "us-letter")
+  expect_equal(second, list(page_width = "a4"))
+
+  do.call(apa7_defaults, old)
+  expect_equal(apa7:::the$accuracy, .01)
+  expect_equal(apa7:::the$page_width, 6.5)
+  expect_equal(getOption("apa7.print"), "auto")
+
+  all_old <- apa7_defaults(reset = TRUE)
+  expect_setequal(
+    names(all_old),
+    c("accuracy", "font_family", "font_size", "line_spacing", "intercept_text", "column_formats", "number_formatter",
+      "trim_leading_zero", "width_aware_padding", "page_width", "landscape_width", "column_width",
+      "table_width", "print", "citations")
+  )
+  expect_true(S7::S7_inherits(all_old$column_formats, column_formats))
+})
+
+test_that("apa7_defaults() checks its values before changing anything", {
+  withr::defer(apa7_defaults(reset = TRUE))
+  apa7_defaults(reset = TRUE)
+  expect_error(apa7_defaults(accuracy = .001, print = "html"), "print")
+  expect_equal(apa7:::the$accuracy, .01)
+  expect_error(apa7_defaults(citations = "bib"), "citations")
+  expect_error(apa7_defaults(accuracy = -1), "positive number")
+  expect_error(apa7_defaults(font_family = 3), "character string")
+  expect_error(apa7_defaults(width_aware_padding = "yes"), "TRUE")
+})
+
+test_that("the default column formats follow the accuracy setting", {
+  withr::defer(apa7_defaults(reset = TRUE))
+  apa7_defaults(reset = TRUE)
+  fit <- lm(mpg ~ wt, data = mtcars)
+  b <- coef(fit)[["wt"]]
+  b_text <- function() gsub("[\u2002-\u200a ]", "", apa_parameters(fit)$`*B*`[2])
+  minus <- function(x) sub("-", "\u2212", x)
+
+  expect_equal(b_text(), minus(sprintf("%.2f", b)))
+  apa7_defaults(accuracy = .001)
+  expect_equal(b_text(), minus(sprintf("%.3f", b)))
+  expect_equal(apa7:::the$column_formats@accuracy, .001)
+
+  # Set directly as an option
+  withr::with_options(list(apa7.accuracy = .1), {
+    expect_equal(b_text(), minus(sprintf("%.1f", b)))
+  })
+
+  # Column formats set without accuracy keep their own accuracy
+  apa7_defaults(column_formats = column_formats(accuracy = .0001))
+  expect_equal(getOption("apa7.accuracy"), .0001)
+  expect_equal(b_text(), minus(sprintf("%.4f", b)))
+
+  # With both, accuracy wins
+  apa7_defaults(column_formats = column_formats(accuracy = .0001), accuracy = .01)
+  expect_equal(b_text(), minus(sprintf("%.2f", b)))
+
+  # A column_formats argument is used as it is
+  apa7_defaults(reset = TRUE)
+  explicit <- apa_parameters(fit, column_formats = column_formats(accuracy = .001))
+  expect_equal(gsub("[\u2002-\u200a ]", "", explicit$`*B*`[2]), minus(sprintf("%.3f", b)))
+})
+
+test_that("font_size sets the font size of all tables", {
+  skip_on_cran()
+  withr::defer(apa7_defaults(reset = TRUE))
+  apa7_defaults(reset = TRUE)
+  fit <- lm(mpg ~ wt, data = mtcars)
+  size_of <- function(ft) unique(as.vector(ft$body$styles$text$font.size$data))
+
+  expect_equal(size_of(apa_flextable(apa_parameters(fit))), 12)
+
+  old <- apa7_defaults(font_size = 10)
+  expect_equal(old, list(font_size = 12))
+  expect_equal(getOption("apa7.font_size"), 10)
+  ft <- apa_flextable(apa_parameters(fit), note = TRUE)
+  expect_equal(size_of(ft), 10)
+  expect_equal(unique(as.vector(ft$footer$styles$text$font.size$data)), 10)
+  expect_equal(size_of(apa_flextable(apa_cor(mtcars[, c("mpg", "wt", "hp")]))), 10)
+  expect_equal(size_of(apa_flextable(apa_chisq(data.frame(a = mtcars$am, b = mtcars$vs)))), 10)
+
+  # An explicit argument is used instead
+  expect_equal(size_of(apa_flextable(apa_parameters(fit), font_size = 11)), 11)
+
+  # Set directly as an option
+  withr::with_options(list(apa7.font_size = 14), {
+    expect_equal(size_of(apa_flextable(apa_parameters(fit))), 14)
+  })
+
+  apa7_defaults(reset = TRUE)
+  expect_equal(size_of(apa_flextable(apa_parameters(fit))), 12)
+  expect_error(apa7_defaults(font_size = "big"), "positive number")
+})
+
+test_that("line_spacing sets the spacing of all tables, but not of notes", {
+  skip_on_cran()
+  withr::defer(apa7_defaults(reset = TRUE))
+  apa7_defaults(reset = TRUE)
+  fit <- lm(mpg ~ wt, data = mtcars)
+  # Spacing is drawn with vertical padding: (line_spacing - 1) * font_size * 2/3
+  pad <- function(ft, part = "body") unique(as.vector(ft[[part]]$styles$pars$padding.top$data))
+
+  ft <- apa_flextable(apa_parameters(fit), note = TRUE)
+  expect_equal(pad(ft), 8)
+  footer_padding <- pad(ft, "footer")
+
+  old <- apa7_defaults(line_spacing = 1)
+  expect_equal(old, list(line_spacing = 2))
+  ft <- apa_flextable(apa_parameters(fit), note = TRUE)
+  expect_equal(pad(ft), 0)
+  expect_equal(pad(ft, "header"), 0)
+  expect_equal(pad(ft, "footer"), footer_padding)
+  expect_equal(pad(apa_flextable(apa_cor(mtcars[, c("mpg", "wt", "hp")]))), 0)
+  expect_equal(pad(apa_flextable(apa_chisq(data.frame(a = mtcars$am, b = mtcars$vs)))), 0)
+
+  # An explicit argument is used instead
+  expect_equal(pad(apa_flextable(apa_parameters(fit), line_spacing = 1.5)), 4)
+
+  withr::with_options(list(apa7.line_spacing = 1.5), {
+    expect_equal(pad(apa_flextable(apa_parameters(fit))), 4)
+  })
+
+  apa7_defaults(reset = TRUE)
+  expect_equal(pad(apa_flextable(apa_parameters(fit))), 8)
+  expect_error(apa7_defaults(line_spacing = .5), "at least 1")
+})
+
+test_that("apa_format_columns combines prefixed CI columns", {
+  d <- data.frame(
+    Parameter = c("a", "b"),
+    `Model 1_CI` = .95, `Model 1_CI_low` = c(.1, .2), `Model 1_CI_high` = c(.5, .6),
+    `Model 2_CI` = .90, `Model 2_CI_low` = c(.3, .4), `Model 2_CI_high` = c(.7, .8),
+    check.names = FALSE
+  )
+  f <- apa_format_columns(d)
+  expect_equal(colnames(f), c("Variable", "Model 1_95% CI", "Model 2_90% CI"))
+  expect_equal(f$`Model 1_95% CI`, c("[0.10, 0.50]", "[0.20, 0.60]"))
+  # A CI column without its bounds is left as it is
+  expect_equal(apa_format_columns(data.frame(Parameter = "a", CI = .95))$CI, .95)
+})
+
+test_that("apa_format_columns puts the degrees of freedom in the t header", {
+  d <- data.frame(Parameter = c("a", "b"), t = c(2.1, 3.3), df_error = 28, p = c(.04, .002))
+  expect_equal(colnames(apa_format_columns(d)), c("Variable", "*t*(28)", "*p*"))
+  expect_equal(colnames(apa_format_columns(d, latex_headers = TRUE))[2], "$t(28)$")
+})
+
+test_that("apa_flextable handles columns that formatting combines or drops", {
+  d_ci <- data.frame(Parameter = c("a", "b"), CI = .95, CI_low = c(.1, .2), CI_high = c(.5, .6))
+  expect_equal(apa_flextable(d_ci)$col_keys, c("Variable", "95% CI"))
+  d_t <- data.frame(Parameter = c("a", "b"), t = c(2.1, 3.3), df_error = 28, p = c(.04, .002))
+  expect_equal(apa_flextable(d_t)$col_keys, c("Variable", "*t*(28)", "*p*"))
+  skip_if_not_installed("parameters")
+  ft <- apa_flextable(parameters::parameters(lm(mpg ~ wt, data = mtcars)))
+  expect_equal(ft$col_keys, c("Variable", "*B*", "*SE*", "95% CI", "*t*(30)", "*p*"))
+})
+
+test_that("column_formats takes labels named by the variables", {
+  cf <- column_formats(labels = c(n_siblings = "Number of Siblings"))
+  expect_equal(cf@labels, c(n_siblings = "Number of Siblings"))
+  withr::local_options(rlib_warning_verbosity = "verbose")
+  expect_warning(
+    old <- column_formats(variable_labels = c("Number of Siblings" = "n_siblings")),
+    "deprecated"
+  )
+  expect_equal(old@labels, cf@labels)
+})
+
+test_that("column_formats warns that intercept_text and starred_columns have no effect", {
+  withr::local_options(rlib_warning_verbosity = "verbose")
+  expect_warning(cf <- column_formats(intercept_text = "Intercept"), "no effect")
+  expect_s3_class(cf, "apa7::column_formats")
+  expect_warning(column_formats(starred_columns = "p"), "no effect")
+  expect_false(any(c("intercept_text", "starred_columns") %in% S7::prop_names(column_formats())))
 })

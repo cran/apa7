@@ -2,13 +2,13 @@
 % Please edit documentation in R/tables.R
 \name{pretty_widths}
 \alias{pretty_widths}
-\title{Use flextable::dim_pretty to fit column widths}
+\title{Fit column widths to the contents and the table width}
 \usage{
 pretty_widths(
   x,
   min_width = 0.05,
   unit = c("in", "cm", "mm"),
-  table_width = 6.5
+  table_width = NULL
 )
 }
 \arguments{
@@ -16,13 +16,56 @@ pretty_widths(
 
 \item{min_width}{minimum width of columns}
 
-\item{unit}{Can be \verb{in}, \code{cm}, or \code{mm}}
+\item{unit}{unit of the column widths: \verb{in}, \code{cm}, or \code{mm}. A
+\code{table_width} greater than 1 (without a name) is read in this unit.}
 
-\item{table_width}{width of table}
+\item{table_width}{width of the table, in the same forms in every apa7
+function: a proportion from 0 to 1 of the default width (the full width
+of a portrait page unless changed with \code{apa7_defaults(table_width = )}),
+\code{"page"} (or \code{"portrait"}) for the full width of a portrait page,
+\code{"landscape"} for a landscape page, \code{"column"} for one column of a
+two-column page, or a named number: a proportion of one of these widths
+(e.g., \code{c(landscape = .8)}) or a width in \code{inches}, \code{cm}, or \code{mm} (e.g.,
+\code{c(inches = 5)}). With 0, the columns are only as wide as their contents
+need. If \code{NULL} (default), the width set by the code chunk's
+\code{apa7-width} option in Quarto (e.g., \verb{#| apa7-width: landscape}, or
+\verb{#| apa7-width: \{landscape: .8\}} for a named number) or \code{apa7.width}
+option in R Markdown, or \code{"page"} for a chunk with apaquarto's
+\code{apa-twocolumn: true}; otherwise, the \code{table_width} set with
+\code{\link[=apa7_defaults]{apa7_defaults()}} (1 unless changed). The widths of the pages and the column are set with
+the \code{page_width}, \code{landscape_width}, and \code{column_width} arguments of
+\code{\link[=apa7_defaults]{apa7_defaults()}}. A number greater than 1 is read as inches, with a
+warning to write it as \code{c(inches = )}.}
 }
 \value{
 flextable::flextable
 }
 \description{
-Use flextable::dim_pretty to fit column widths
+\code{pretty_widths()} sets each column's width to fit its contents and then
+scales the widths so that the table has the width given by \code{table_width}.
+}
+\details{
+The widths are first measured with \code{\link[flextable:dim_pretty]{flextable::dim_pretty()}}, and no column
+is narrower than \code{min_width}. If the table width is 0, these widths are kept.
+Otherwise, they are scaled up or down in proportion so that they add up to
+the table width, with two exceptions:
+\itemize{
+\item Break columns (from \code{\link[=add_break_columns]{add_break_columns()}}) are kept at \code{min_width}.
+\item List columns (from \code{\link[=add_list_column]{add_list_column()}}) keep their measured width, and the
+column to the right of each one (the text of the list) gets the extra width
+instead.
+}
+
+The table's layout is then set to \code{"fixed"}, so that Word keeps the widths.
+
+If \code{table_width} is \code{NULL} (default), the width is taken from the code
+chunk's options or from \code{\link[=apa7_defaults]{apa7_defaults()}} (see the \code{table_width} argument).
+With the defaults, the table is as wide as the text on a portrait page.
+}
+\examples{
+ft <- flextable::flextable(head(mtcars[, 1:4]))
+# Widths fitted to the contents
+pretty_widths(ft)
+# Widths stretched to a total of 4 inches
+pretty_widths(ft, table_width = c(inches = 4))
 }
